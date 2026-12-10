@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose up *)",
+      "Bash(npm run db:up)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npm run lint)"
+    ],
+    "ask": [
+      "Bash(*DROP TABLE*)",
+      "Bash(*drop table*)",
+      "Bash(*DELETE FROM*)",
+      "Bash(*delete from*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous-commands.sh\"",
+            "timeout": 10,
+            "statusMessage": "危険なコマンドを検査中…"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-protected-branch.sh\"",
+            "timeout": 10,
+            "statusMessage": "作業ブランチを確認中…"
+          }
+        ]
+      }
+    ]
+  }
+}
