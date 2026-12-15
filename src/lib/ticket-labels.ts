@@ -8,6 +8,7 @@ import type {
 
 export const STATUSES: TicketStatus[] = ["NEW", "IN_PROGRESS", "ON_HOLD", "RESOLVED"];
 export const PRIORITIES: Priority[] = ["URGENT", "HIGH", "NORMAL", "LOW"];
+export const CATEGORIES: Category[] = ["ACCOUNT", "BILLING", "BUG", "OTHER"];
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   NEW: "新規",

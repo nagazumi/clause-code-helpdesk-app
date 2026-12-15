@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { listTickets } from "@/lib/tickets";
 import { parseFilter, withQuery } from "@/lib/ticket-filter";
 import {
@@ -27,9 +29,35 @@ export async function TicketList({
 
   return (
     <>
-      <header className="sticky top-0 flex items-baseline justify-between border-b bg-card px-4 py-3">
-        <h1 className="font-semibold">{title}</h1>
-        <span className="text-xs text-muted-foreground">{tickets.length}件</span>
+      <header className="sticky top-0 z-10 border-b bg-card px-4 py-3">
+        <div className="flex items-baseline justify-between">
+          <h1 className="font-semibold">{title}</h1>
+          <span className="text-xs text-muted-foreground">{tickets.length}件</span>
+        </div>
+        {/* 通常の GET フォーム。JS が無くても動き、検索結果の URL をそのまま共有できる */}
+        <form action="/admin" method="get" role="search" className="mt-2 flex gap-2">
+          {filter.view !== "mine" && <input type="hidden" name="view" value={filter.view} />}
+          {filter.status && <input type="hidden" name="status" value={filter.status} />}
+          <Input
+            name="q"
+            type="search"
+            defaultValue={filter.q}
+            maxLength={100}
+            placeholder="件名・依頼者・番号で検索"
+            aria-label="チケットを検索"
+          />
+          <Button type="submit" variant="outline">
+            検索
+          </Button>
+        </form>
+        {filter.q && (
+          <Link
+            href={withQuery("/admin", { ...filter, q: undefined })}
+            className="mt-1.5 inline-block text-xs text-primary hover:underline"
+          >
+            検索をクリア
+          </Link>
+        )}
       </header>
 
       {tickets.length === 0 ? (
