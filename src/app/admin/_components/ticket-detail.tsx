@@ -8,8 +8,8 @@ import {
   STATUS_LABEL,
   formatDateTime,
 } from "@/lib/ticket-labels";
-import { cn } from "@/lib/utils";
 import type { Priority, TicketStatus } from "@/generated/prisma/client";
+import { TicketMessage as Message } from "@/components/ticket-message";
 import { ReplyForm } from "./reply-form";
 import type { SearchParams, TicketParams } from "./workspace";
 
@@ -60,41 +60,6 @@ export async function TicketDetail({
       {/* key でチケットごとに作り直し、入力途中の文章が別のチケットへ持ち越されないようにする */}
       <ReplyForm key={ticket.id} ticketId={ticket.id} requesterName={ticket.requester.name} />
     </>
-  );
-}
-
-function Message({
-  name,
-  label,
-  tag,
-  at,
-  body,
-  note = false,
-}: {
-  name: string;
-  label: string;
-  tag?: string;
-  at: Date;
-  body: string;
-  note?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-lg border px-3.5 py-3",
-        note ? "border-note-border bg-note" : "bg-card",
-      )}
-    >
-      <p className="mb-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-        <b className="font-semibold text-foreground">{name}</b>
-        <span>{label}</span>
-        {tag && (
-          <span className="rounded-sm bg-black/10 px-1.5 text-[11px] text-foreground">{tag}</span>
-        )}
-        <time>{formatDateTime(at)}</time>
-      </p>
-      <p className="whitespace-pre-wrap">{body}</p>
-    </div>
   );
 }
 

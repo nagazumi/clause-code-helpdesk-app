@@ -20,9 +20,20 @@ export type FaqResult = { ok: true } | { ok: false; error: string };
 const fail = (error: string): FaqResult => ({ ok: false, error });
 
 /** 公開中の FAQ。ポータルは未ログインでも見られるので、認可なしで呼べる */
-export function listPublishedFaqs() {
+export function listPublishedFaqs(query?: string) {
+  const q = query?.trim();
   return prisma.faq.findMany({
-    where: { published: true },
+    where: {
+      published: true,
+      ...(q
+        ? {
+            OR: [
+              { question: { contains: q, mode: "insensitive" } },
+              { answer: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     select: { id: true, question: true, answer: true, category: true },
   });
