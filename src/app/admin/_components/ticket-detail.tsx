@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getTicketDetail } from "@/lib/tickets";
 import { parseTicketId } from "@/lib/ticket-id";
@@ -11,6 +12,7 @@ import {
 import type { Priority, TicketStatus } from "@/generated/prisma/client";
 import { TicketMessage as Message } from "@/components/ticket-message";
 import { ReplyForm } from "./reply-form";
+import { TicketProps } from "./ticket-props";
 import type { SearchParams, TicketParams } from "./workspace";
 
 type Ticket = NonNullable<Awaited<ReturnType<typeof getTicketDetail>>>;
@@ -32,12 +34,19 @@ export async function TicketDetail({
     <>
       <Link
         href={withQuery("/admin", filter)}
-        className="mb-3 inline-block text-sm text-muted-foreground hover:text-foreground md:hidden"
+        className="mb-3 block w-fit text-sm text-muted-foreground hover:text-foreground md:hidden"
       >
         ← 一覧に戻る
       </Link>
       <span className="text-sm text-muted-foreground">#{ticket.id}</span>
       <h1 className="text-xl leading-snug font-semibold">{ticket.subject}</h1>
+
+      {/* 右パネルが出ない幅（lg 未満）では、変更欄を題名の下に出す */}
+      <div className="mt-4 rounded-lg border bg-card p-4 lg:hidden">
+        <Suspense fallback={null}>
+          <TicketProps params={params} />
+        </Suspense>
+      </div>
 
       <ol className="mt-5 grid max-w-2xl gap-3">
         <li>

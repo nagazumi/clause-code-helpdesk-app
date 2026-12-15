@@ -7,16 +7,23 @@ import { requireStaff } from "@/lib/auth";
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex h-12 flex-none items-center gap-4 border-b bg-card px-4">
-        <Link href="/admin" className="font-semibold tracking-wide">
+      {/* 狭い画面では折り返さないよう、リンクは短い表記にして名前は隠す */}
+      <header className="flex h-12 flex-none items-center gap-3 border-b bg-card px-3 sm:gap-4 sm:px-4">
+        <Link href="/admin" className="font-semibold tracking-wide whitespace-nowrap">
           Helpdesk
         </Link>
         <span className="flex-1" />
-        <Link href="/admin/faqs" className="text-sm text-muted-foreground hover:text-foreground">
-          FAQ 管理
+        <Link
+          href="/admin/faqs"
+          className="text-sm whitespace-nowrap text-muted-foreground hover:text-foreground"
+        >
+          FAQ<span className="hidden sm:inline"> 管理</span>
         </Link>
-        <Link href="/portal" className="text-sm text-muted-foreground hover:text-foreground">
-          ポータルを見る
+        <Link
+          href="/portal"
+          className="text-sm whitespace-nowrap text-muted-foreground hover:text-foreground"
+        >
+          ポータル<span className="hidden sm:inline">を見る</span>
         </Link>
         <Suspense fallback={null}>
           <NotificationBell />

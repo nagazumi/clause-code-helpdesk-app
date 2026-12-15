@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import { changeTicketAction } from "@/app/actions/tickets";
 import { Label } from "@/components/ui/label";
 import {
@@ -38,6 +38,7 @@ export function TicketControls({
   assigneeId: number | null;
   staff: { id: number; name: string }[];
 }) {
+  const uid = useId(); // 画面幅によって2か所に置かれるので、id が重ならないようにする
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [values, setOptimistic] = useOptimistic(
@@ -55,9 +56,9 @@ export function TicketControls({
 
   return (
     <div className="grid gap-3.5">
-      <Field id="status" label="ステータス">
+      <Field id={`${uid}-status`} label="ステータス">
         <Select value={values.status} onValueChange={(v) => change("status", v)}>
-          <SelectTrigger id="status" className="w-full">
+          <SelectTrigger id={`${uid}-status`} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -70,9 +71,9 @@ export function TicketControls({
         </Select>
       </Field>
 
-      <Field id="priority" label="優先度">
+      <Field id={`${uid}-priority`} label="優先度">
         <Select value={values.priority} onValueChange={(v) => change("priority", v)}>
-          <SelectTrigger id="priority" className="w-full">
+          <SelectTrigger id={`${uid}-priority`} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -86,9 +87,9 @@ export function TicketControls({
         </Select>
       </Field>
 
-      <Field id="assignee" label="担当者">
+      <Field id={`${uid}-assignee`} label="担当者">
         <Select value={values.assignee} onValueChange={(v) => change("assignee", v)}>
-          <SelectTrigger id="assignee" className="w-full">
+          <SelectTrigger id={`${uid}-assignee`} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

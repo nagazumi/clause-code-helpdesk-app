@@ -14,7 +14,7 @@ export async function UserMenu() {
   }
   return (
     <form action={logoutAction} className="flex items-center gap-3">
-      <span className="text-sm">{user.name}</span>
+      <span className="hidden text-sm whitespace-nowrap sm:inline">{user.name}</span>
       <Button type="submit" variant="outline" size="sm">
         ログアウト
       </Button>
