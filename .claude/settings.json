@@ -4,9 +4,17 @@
       "Bash(docker compose up *)",
       "Bash(npm run db:up)",
       "Bash(npx tsc --noEmit)",
-      "Bash(npm run lint)"
+      "Bash(npm run lint)",
+      "Bash(npm run build)",
+      "Bash(npm run db:generate)",
+      "Bash(npx next typegen)",
+      "Bash(npx prisma migrate status)"
     ],
     "ask": [
+      "Bash(npm run db:seed)",
+      "Bash(npm run db:reset)",
+      "Bash(npx prisma migrate reset*)",
+      "Bash(npx prisma db push*)",
       "Bash(*DROP TABLE*)",
       "Bash(*drop table*)",
       "Bash(*DELETE FROM*)",
