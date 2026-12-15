@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>案A Inbox｜ヘルプデスク モック</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F5F9; --surface:#fff; --ink:#1B2433; --muted:#667085; --line:#E1E5EC;
+  --accent:#2457D6; --accent-soft:#E8EEFD;
+  --urgent:#D6372B; --high:#D9830B; --normal:#2457D6; --low:#8A94A6;
+  --note:#FFF6D6; --note-line:#E8CF7A;
+  --r:6px;
+}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.6 "IBM Plex Sans JP",system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:flex;align-items:center;gap:16px;padding:0 16px;height:48px;background:var(--surface);border-bottom:1px solid var(--line);flex:none}
+.brand{font-weight:600;letter-spacing:.02em}
+.seg{display:flex;background:var(--bg);border-radius:var(--r);padding:2px}
+.seg button{border:0;background:none;padding:4px 14px;border-radius:4px;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0002}
+.spacer{flex:1}
+.bell{position:relative;border:0;background:none;cursor:pointer;padding:6px 10px;border-radius:var(--r)}
+.bell:hover{background:var(--bg)}
+.bell b{position:absolute;top:0;right:2px;background:var(--urgent);color:#fff;font-size:11px;border-radius:9px;padding:0 5px;line-height:16px}
+.pop{position:absolute;right:16px;top:50px;width:320px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #1b24331f;z-index:9;display:none}
+.pop.open{display:block}
+.pop li{list-style:none;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.pop li:last-child{border:0}.pop time{display:block;color:var(--muted);font-size:12px}
+.me{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:12px}
+
+/* staff */
+.staff{flex:1;display:grid;grid-template-columns:200px 340px 1fr 260px;min-height:0}
+.nav{padding:12px 8px;border-right:1px solid var(--line);background:var(--surface)}
+.nav button{display:flex;justify-content:space-between;width:100%;border:0;background:none;padding:7px 10px;border-radius:var(--r);cursor:pointer;text-align:left}
+.nav button:hover{background:var(--bg)}
+.nav button[aria-current=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav h3{font-size:12px;color:var(--muted);font-weight:500;margin:14px 10px 4px}
+.list{border-right:1px solid var(--line);background:var(--surface);overflow:auto}
+.list header{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;position:sticky;top:0;background:var(--surface)}
+.list input{flex:1;border:1px solid var(--line);border-radius:var(--r);padding:5px 10px}
+.row{display:grid;grid-template-columns:4px 1fr;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;padding:0}
+.row:hover{background:#F8F9FC}
+.row[aria-selected=true]{background:var(--accent-soft)}
+.row i{background:var(--p)}
+.row div{padding:10px 14px}
+.row .t{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .m{display:flex;gap:8px;font-size:12px;color:var(--muted)}
+.detail{overflow:auto;padding:20px 28px;min-width:0}
+.detail h1{font-size:19px;line-height:1.4;font-weight:600}
+.id{color:var(--muted);font-size:13px}
+.thread{margin-top:18px;display:grid;gap:12px;max-width:680px}
+.msg{padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.msg.note{background:var(--note);border-color:var(--note-line)}
+.msg.sys{background:none;border:0;color:var(--muted);font-size:12px;padding:0 4px}
+.msg .who{font-size:12px;color:var(--muted);margin-bottom:2px;display:flex;gap:8px}
+.tag{font-size:11px;border-radius:3px;padding:0 6px;background:#0001}
+.reply{margin-top:18px;max-width:680px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.reply .tabs{display:flex;border-bottom:1px solid var(--line)}
+.reply .tabs button{border:0;background:none;padding:8px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent}
+.reply .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+.reply.isnote{background:var(--note)}
+.reply textarea{width:100%;border:0;background:none;padding:12px 14px;min-height:88px;resize:vertical}
+.reply footer{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:5px 14px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.props{border-left:1px solid var(--line);background:var(--surface);padding:16px;display:grid;gap:14px;align-content:start}
+.props label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+.props select{border:1px solid var(--line);border-radius:var(--r);padding:5px 8px;background:var(--surface);color:var(--ink)}
+.props dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.props dt{color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--p);margin-right:6px}
+
+/* portal */
+.portal{flex:1;overflow:auto;display:none}
+.portal.show{display:block}.staff.hide{display:none}
+.hero{background:var(--ink);color:#fff;padding:56px 24px 64px;text-align:center}
+.hero h1{font-size:28px;font-weight:600}
+.hero form{max-width:560px;margin:20px auto 0;display:flex;background:#fff;border-radius:8px;padding:4px}
+.hero input{flex:1;border:0;padding:10px 14px;background:none;color:var(--ink);outline:0}
+.pw{max-width:960px;margin:-28px auto 40px;display:grid;grid-template-columns:1.2fr 1fr;gap:20px;padding:0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+.card h2{font-size:15px;margin-bottom:8px}
+details{border-top:1px solid var(--line);padding:9px 0}
+details:first-of-type{border:0}
+summary{cursor:pointer;font-weight:500}
+details p{color:var(--muted);margin-top:6px}
+.form{display:grid;gap:10px}
+.form input,.form select,.form textarea{border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;width:100%;background:var(--surface)}
+.mine{display:grid;gap:0;margin-top:6px}
+.mine div{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.st{font-size:12px;padding:0 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+@media(max-width:1100px){.staff{grid-template-columns:340px 1fr}.nav,.props{display:none}}
+@media(max-width:720px){.staff{grid-template-columns:1fr}.detail{display:none}.pw{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">Helpdesk</span>
+  <div class="seg" role="group" aria-label="表示切替">
+    <button aria-pressed="true" data-view="staff">スタッフ画面</button>
+    <button aria-pressed="false" data-view="portal">ポータル（利用者）</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="bell" aria-label="通知 3件" id="bell">🔔<b>3</b></button>
+  <span class="me" aria-label="ログイン中: 田中">田</span>
+</div>
+<ul class="pop" id="pop">
+  <li>山本さんがチケット #1042 に返信しました<time>3分前</time></li>
+  <li>#1038 があなたに割り当てられました<time>25分前</time></li>
+  <li>#1031 の期限まで残り2時間です<time>1時間前</time></li>
+</ul>
+
+<main class="staff" id="staff">
+  <nav class="nav" aria-label="ビュー">
+    <button aria-current="true">自分の担当 <span>4</span></button>
+    <button>未割り当て <span>3</span></button>
+    <button>すべて <span>12</span></button>
+    <h3>ステータス</h3>
+    <button>新規 <span>3</span></button><button>対応中 <span>5</span></button><button>保留 <span>2</span></button><button>解決済み <span>2</span></button>
+    <h3>ナレッジ</h3>
+    <button>FAQ を管理</button>
+  </nav>
+  <section class="list" aria-label="チケット一覧">
+    <header><input placeholder="件名・依頼者で検索" aria-label="検索"><select class="btn" aria-label="並び替え"><option>更新が新しい順</option><option>優先度順</option></select></header>
+    <div id="rows"></div>
+  </section>
+  <article class="detail" id="detail"></article>
+  <aside class="props" id="props" aria-label="チケット情報"></aside>
+</main>
+
+<main class="portal" id="portal">
+  <section class="hero">
+    <h1>お困りのことを教えてください</h1>
+    <form onsubmit="return false"><input placeholder="例: パスワードを忘れた" aria-label="FAQ を検索"><button class="btn pri">検索</button></form>
+  </section>
+  <div class="pw">
+    <section class="card"><h2>よくある質問</h2>
+      <details><summary>パスワードを再設定するには？</summary><p>ログイン画面の「パスワードを忘れた方」から、登録メールアドレス宛に再設定リンクを送れます。</p></details>
+      <details><summary>請求書の宛名を変更したい</summary><p>契約者情報の変更後に再発行できます。サポートまでチケットでご連絡ください。</p></details>
+      <details><summary>担当者を追加するには？</summary><p>管理者権限のアカウントで「メンバー」から招待できます。</p></details>
+      <details><summary>データをエクスポートしたい</summary><p>設定の「データ」から CSV でダウンロードできます。</p></details>
+    </section>
+    <section class="card"><h2>解決しない場合は問い合わせる</h2>
+      <form class="form" onsubmit="event.preventDefault();this.querySelector('button').textContent='チケットを作成しました'">
+        <input placeholder="件名" required aria-label="件名">
+        <select aria-label="カテゴリ"><option>アカウント</option><option>請求</option><option>不具合</option></select>
+        <textarea rows="4" placeholder="状況を具体的にご記入ください" aria-label="内容"></textarea>
+        <button class="btn pri">チケットを作成</button>
+      </form>
+    </section>
+    <section class="card" style="grid-column:1/-1"><h2>あなたのチケット</h2>
+      <div class="mine">
+        <div><span>#1042 ログインできない</span><span class="st">対応中</span></div>
+        <div><span>#1027 請求書の再発行</span><span class="st">解決済み</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const P={urgent:['緊急','var(--urgent)'],high:['高','var(--high)'],normal:['通常','var(--normal)'],low:['低','var(--low)']};
+const T=[
+ {id:1042,t:'ログインできない（二段階認証コードが届かない）',who:'山本 美咲',st:'対応中',p:'urgent',as:'田中',ago:'3分前'},
+ {id:1038,t:'請求書の宛名を変更したい',who:'株式会社ミナト',st:'新規',p:'normal',as:'田中',ago:'25分前'},
+ {id:1035,t:'CSV エクスポートが途中で止まる',who:'佐藤 健',st:'対応中',p:'high',as:'田中',ago:'1時間前'},
+ {id:1031,t:'メンバー追加の権限について',who:'鈴木 愛',st:'保留',p:'low',as:'田中',ago:'昨日'},
+ {id:1029,t:'API キーの再発行をお願いします',who:'高橋 翔',st:'新規',p:'high',as:'未割り当て',ago:'昨日'}
+];
+const rows=document.getElementById('rows');
+function renderList(sel){rows.innerHTML=T.map(x=>`<button class="row" style="--p:${P[x.p][1]}" aria-selected="${x.id===sel}" data-id="${x.id}"><i></i><div><span class="t">${x.t}</span><span class="m"><span>#${x.id}</span><span>${x.who}</span><span style="margin-left:auto">${x.ago}</span></span></div></button>`).join('')}
+function renderDetail(id){
+  const x=T.find(v=>v.id===id);
+  document.getElementById('detail').innerHTML=`
+  <span class="id">#${x.id}</span><h1>${x.t}</h1>
+  <div class="thread">
+    <div class="msg"><div class="who"><b>${x.who}</b><span>依頼者</span><span>10:12</span></div>今朝からログインできません。認証コードのメールが届かず、迷惑メールも確認しましたが見当たりません。</div>
+    <div class="msg sys">10:14 システムが優先度を「${P[x.p][0]}」に設定しました</div>
+    <div class="msg note"><div class="who"><b>田中</b><span class="tag">内部メモ</span><span>10:30</span></div>メール配信ログを確認。直近2時間、このドメイン宛が遅延している。インフラ担当に確認中。</div>
+    <div class="msg"><div class="who"><b>田中</b><span class="tag">返信</span><span>10:42</span></div>ご不便をおかけしています。現在、メール配信の遅延を調査しています。判明次第ご連絡します。</div>
+    <div class="msg sys">10:42 ステータスを「新規」から「${x.st}」に変更（田中）</div>
+  </div>
+  <form class="reply" id="reply" onsubmit="return false">
+    <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-m="r">返信（利用者に送信）</button><button role="tab" aria-selected="false" data-m="n">内部メモ</button></div>
+    <textarea aria-label="本文" placeholder="利用者への返信を入力"></textarea>
+    <footer><button class="btn">FAQ を挿入</button><button class="btn pri" id="send">送信</button></footer>
+  </form>`;
+  document.getElementById('props').innerHTML=`
+   <label>ステータス<select><option ${x.st==='新規'?'selected':''}>新規</option><option ${x.st==='対応中'?'selected':''}>対応中</option><option ${x.st==='保留'?'selected':''}>保留</option><option>解決済み</option></select></label>
+   <label>優先度<select>${Object.entries(P).map(([k,v])=>`<option ${k===x.p?'selected':''}>${v[0]}</option>`).join('')}</select></label>
+   <label>担当者<select><option ${x.as==='田中'?'selected':''}>田中</option><option>中村</option><option>小林</option><option ${x.as==='未割り当て'?'selected':''}>未割り当て</option></select></label>
+   <dl><dt>依頼者</dt><dd>${x.who}</dd><dt>カテゴリ</dt><dd>アカウント</dd><dt>起票</dt><dd>ポータル</dd><dt>期限</dt><dd>本日 17:00</dd></dl>`;
+  const r=document.getElementById('reply');
+  r.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+    r.querySelectorAll('[data-m]').forEach(o=>o.setAttribute('aria-selected',o===b));
+    const n=b.dataset.m==='n';r.classList.toggle('isnote',n);
+    r.querySelector('textarea').placeholder=n?'チーム内だけに表示されます':'利用者への返信を入力';
+    r.querySelector('#send').textContent=n?'メモを保存':'送信';});
+}
+rows.onclick=e=>{const b=e.target.closest('.row');if(!b)return;const id=+b.dataset.id;renderList(id);renderDetail(id)};
+renderList(1042);renderDetail(1042);
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-view]').forEach(o=>o.setAttribute('aria-pressed',o===b));
+  const s=b.dataset.view==='staff';
+  document.getElementById('staff').classList.toggle('hide',!s);
+  document.getElementById('portal').classList.toggle('show',!s);});
+document.getElementById('bell').onclick=()=>document.getElementById('pop').classList.toggle('open');
+</script>
+</body>
+</html>

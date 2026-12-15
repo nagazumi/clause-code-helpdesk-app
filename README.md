@@ -1,0 +1,73 @@
+# ヘルプデスク
+
+チケットの起票・管理と FAQ をまとめたヘルプデスクアプリ（POC）。スタッフがチケットを一元管理する画面と、利用者が自分で調べて問い合わせるポータルがある。
+
+## 機能
+
+**スタッフ画面（`/admin`）**
+- チケットの一覧・検索・絞り込み（自分の担当 / 未割り当て / すべて / ステータス別）
+- ステータス・優先度・担当者の変更と、変更履歴の記録
+- 利用者への返信と、スタッフだけが見られる内部メモ
+- 通知（新しいチケット、割り当て、返信など）
+- FAQ の管理（追加・編集・公開切替・削除）
+
+**ポータル（`/portal`）**
+- FAQ の検索（ログイン不要）
+- 問い合わせフォームからのチケット起票
+- 自分のチケットの対応状況・会話の確認と、返信
+
+## 技術構成
+
+Next.js 16（App Router）/ TypeScript / Tailwind CSS v4 / shadcn/ui / Prisma 7 / PostgreSQL 17（Docker）
+
+## セットアップ
+
+必要なもの: Node.js 20.19 以上、Docker
+
+```bash
+npm install
+cp .env.example .env.local     # SESSION_SECRET を `openssl rand -hex 32` の結果に書き換える
+npm run db:up                  # PostgreSQL を起動（ホスト側ポート 5433）
+npm run db:migrate             # テーブルを作成
+npm run db:seed                # 初期データを投入
+npm run dev                    # http://localhost:3000
+```
+
+`http://localhost:3000/login` でユーザーを選んでログインする（開発用の簡易ログインで、パスワードは不要）。
+
+| ユーザー | 役割 | 入れる画面 |
+|---|---|---|
+| 田中、中村 | 担当者 | `/admin` |
+| 小林 | 管理者 | `/admin` |
+| 山本 美咲、株式会社ミナト、佐藤 健 | 利用者 | `/portal` |
+
+`npm run db:seed` は全データを消して作り直す。実行するとユーザー ID も変わるので、ブラウザに残った古いログイン状態は無効になる（`/login` から入り直す）。
+
+## コマンド
+
+| コマンド | 内容 |
+|---|---|
+| `npm run dev` | 開発サーバー |
+| `npm run build` / `npm start` | 本番ビルド / 起動 |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | 型チェック（初回は `npx next typegen` が必要） |
+| `npm run db:up` / `db:down` | DB の起動 / 停止 |
+| `npm run db:migrate` | マイグレーションの作成と適用 |
+| `npm run db:seed` | 初期データの投入（全データを作り直す） |
+| `npm run db:reset` | DB を作り直す |
+| `npm run db:studio` | Prisma Studio でデータを見る |
+
+## ディレクトリ
+
+```
+src/app/admin/     スタッフ画面（一覧・詳細・FAQ 管理）
+src/app/portal/    ポータル（FAQ・問い合わせ・自分のチケット）
+src/app/login/     簡易ログイン
+src/app/actions/   Server Action（入力を検証して lib を呼ぶ）
+src/lib/           データ層と認証（Prisma を使うのはここだけ）
+src/components/    共通部品（shadcn/ui は components/ui）
+prisma/            スキーマ・マイグレーション・seed
+mocks/             最初に作った画面モック3案（採用は案A）
+```
+
+開発の進め方や設計上の決まりごとは [CLAUDE.md](./CLAUDE.md) にまとめている。
