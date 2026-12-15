@@ -10,6 +10,7 @@ import {
 } from "@/lib/ticket-labels";
 import { cn } from "@/lib/utils";
 import type { Priority, TicketStatus } from "@/generated/prisma/client";
+import { ReplyForm } from "./reply-form";
 import type { SearchParams, TicketParams } from "./workspace";
 
 type Ticket = NonNullable<Awaited<ReturnType<typeof getTicketDetail>>>;
@@ -55,6 +56,9 @@ export async function TicketDetail({
             </li>
           ))}
       </ol>
+
+      {/* key でチケットごとに作り直し、入力途中の文章が別のチケットへ持ち越されないようにする */}
+      <ReplyForm key={ticket.id} ticketId={ticket.id} requesterName={ticket.requester.name} />
     </>
   );
 }

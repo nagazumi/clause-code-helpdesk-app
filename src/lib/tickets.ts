@@ -81,3 +81,13 @@ export const getTicketDetail = cache(async (id: number) => {
     },
   });
 });
+
+/** 担当者の候補（管理者・担当者）。利用者は含めない */
+export async function listStaff() {
+  await requireStaff();
+  return prisma.user.findMany({
+    where: { role: { in: ["ADMIN", "AGENT"] } },
+    orderBy: { id: "asc" },
+    select: { id: true, name: true },
+  });
+}
