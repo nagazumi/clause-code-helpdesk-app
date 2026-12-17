@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## コマンド
 
 ```bash
-npm run db:up        # docker compose で PostgreSQL 17 を起動（ホスト側ポートは 5433）
+npm run db:up        # docker compose で PostgreSQL 17 を起動（ホスト側ポートは 5433）。healthy になるまで待つので、直後に db:migrate / db:seed を続けてよい
 npm run db:migrate   # prisma migrate dev。スキーマ変更はここで適用・生成する
 npm run db:seed      # 初期データを入れ直す（全テーブルを削除してから作る。ユーザー ID も振り直される）
 npm run db:reset     # DB を作り直す（データが全て消える）
@@ -25,7 +25,7 @@ npm run lint         # eslint
 npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で LayoutProps などの型を生成する）
 ```
 
-テストフレームワークはまだ導入していない。動作確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認で行ってきた。
+テストフレームワークはまだ導入していない（導入までの手順は「開発ルール」の TDD を参照）。これまでの動作確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認で行ってきた。
 
 `.env.local`（gitignore 済み）に `DATABASE_URL` と `SESSION_SECRET`（32 文字以上）が要る。ひな形は `.env.example`。
 
@@ -49,6 +49,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - **Prisma のバージョンは 7.10.1 に固定している：** npm の `latest` タグが 8.0 の RC を指しているため。`prisma` / `@prisma/client` / `@prisma/adapter-pg` は3つとも同じ版に揃えること。
 - **DB の URL は `prisma.config.ts` にある：** `schema.prisma` には書かない。Prisma CLI は `.env.local` を自動では読まないので、設定ファイルで `dotenv` に `.env.local` を読ませている。
 - **データ層は `src/lib/` に置く：** `tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`。画面は Prisma を直接呼ばず、ここを経由する。
+- **`lib/` の補助ファイル：** `ticket-filter.ts` は URL の `?view=&status=&q=` を検証して `TicketFilter` にする（`parseFilter`）／URL に戻す（`filterToQuery`）。不正な値は既定値（`view=mine`）に戻る。`ticket-id.ts` の `parseTicketId` は URL の id を検証し、不正なら 404 にする（`/admin/tickets/[id]` と `/portal/tickets/[id]` で使う）。
 - **会話・内部メモ・履歴は `ticket_events` 1テーブル：** `type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけは名前）。
 - **ステータス等の変更は、チケット更新・履歴・通知を同じトランザクションで書く**（`ticket-mutations.ts`）。通知は自分宛だけを操作できる（`updateMany` の `where` に `userId` を入れている）。
 
@@ -57,6 +58,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - セッションは cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"` を入れる簡易方式（`src/lib/session.ts`）。署名があるので userId を書き換えてもなりすませない。再 seed するとユーザー ID が変わるので、古い cookie は無効になって `/login` に戻される（正しい挙動）。
 - `src/lib/auth.ts` の `requireStaff()` / `requireUser()` で認可する。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
 - Server Action（`src/app/actions/`）は引数を信用せず、形（id の範囲・enum の値・文字数）を検証してから `lib/` に渡す。
+- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）だけは `lib/session.ts` と `prisma` を使う。
 
 ### 内部情報を利用者に見せない（最重要）
 
@@ -83,6 +85,21 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - 列挙値（ステータスなど）を足したら、`src/lib/ticket-labels.ts` のラベルと配列も揃える。
 - 入力の文字数制限は、アプリ側（`lib/faqs.ts` の `MAX_QUESTION` など）で検証している。DB の列には長さ制限がない。
 
+## 開発ルール（TDD は必須）
+
+機能の追加・バグ修正は、**テスト駆動開発（TDD）で行う。必須であり、省略しない。**
+
+1. **Red：** 先に失敗するテストを書き、実行して、意図した理由で失敗することを確認する。
+2. **Green：** そのテストを通す最小限の実装を書く。
+3. **Refactor：** テストが通ったまま、重複や構造を整える。
+
+- 実装を先に書いてからテストを後付けしない。バグ修正は、まずバグを再現する失敗テストを書く。
+- コミットする前に、テストが全て通っていることを確認する。失敗したままのテストを残さない・スキップしない。
+- 「内部情報を利用者に見せない」「認可（`requireStaff()` / `requireUser()`）」「Server Action の入力検証」は、この POC で最も壊したくない部分なので、変更のたびに対応するテストを先に書く（内部メモ・優先度・期限がポータルの取得結果に含まれないこと、権限のない呼び出しが拒否されること、など）。
+- **テストフレームワークはまだ無い。** TDD を始める最初の作業として導入する（導入するもの・`npm test` などのコマンドは、決まり次第このファイルの「コマンド」に追記する）。DB を使うテストは、開発用の DB を壊さないよう、別のデータベースかトランザクションで分ける。
+
 ## 開発ルール（フック）
 
 `.claude/settings.json` のフックが次を止める。`main` / `master` / `develop` 上でのファイル編集とコミット（作業ブランチで行う）、`rm -rf`、force push、`DROP TABLE`。コミットは `/commit`、CHANGELOG への追記は `/changelog` を使う。
+
+`main` 上でも `npm run dev` での起動・動作確認・DB の seed は問題なく行える（止められるのはファイルの編集とコミットだけ）。修正が必要になったら、先に `git switch -c <作業ブランチ名>` で作業ブランチを作ってから編集する。
