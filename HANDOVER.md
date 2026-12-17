@@ -80,7 +80,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | 監視・ログ | アプリ側にログ出力やエラー追跡のコードは無い（`console` の呼び出しは seed の1か所だけ） | エラー・遅いクエリの監視とアラート。個人情報をログに出さない |
 | 変更履歴 | ステータス・優先度・担当者の変更は `ticket_events` に残る。「誰がいつチケットを開いたか」の記録は無い | 個人情報の扱いによっては、閲覧ログも残す。データの保存期間の方針を決める |
 | 依存バージョン | `prisma` 7.10.1、`next` 16.5.1、`react` 19.3.1 を完全に固定している | Prisma 8 が安定版になったときの移行計画。上げるときは3パッケージを同時に上げる |
-| 開発用フック | `.claude/` のフックが、`main` 上の編集・コミット、`rm -rf`、force push、`DROP TABLE` を止める | 本番運用のブランチ保護は GitHub 側の設定でも行う（フックは開発者の手元だけの仕組み） |
+| 開発用フック | `.claude/` のフックが、`main` 上の編集・コミット、`rm -rf`、force push、`DROP TABLE` を止める | フックは開発者の手元だけの仕組み。GitHub 側の `main` のブランチ保護は設定済み（第7章） |
 
 ## 6. 進め方の提案
 
@@ -88,7 +88,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 1. **テスト基盤を入れる。** フレームワークを選び、`npm test` を用意する。DB を使うテストは開発用 DB を壊さないよう、別 DB かトランザクションで分ける。
 2. **不変条件をテストにする。** 第3章の決まりのうち、これまで curl と grep で人が確かめていたものを、自動テストにする。例：`lib/portal.ts` の戻り値に `NOTE` や優先度・期限が含まれないこと、他人のチケットが見えないこと、利用者が `lib/tickets.ts` を呼ぶと弾かれること、`parseFilter` / `parseTicketId` の不正値の扱い。
-3. **CI にテストを足し、`main` を保護する。** CI は lint・型チェック・ビルドを走らせるところまで入っている。テスト基盤を入れたら `npm test` を足す。さらに、CI の成功を必須にするブランチ保護を GitHub 側で設定する（まだ設定していない）。
+3. **CI にテストを足す。** CI は lint・型チェック・ビルドを走らせるところまで入っており、`main` のブランチ保護で、その成功がマージの必須条件になっている（第7章）。テスト基盤を入れたら、同じジョブに `npm test` を足す。別のジョブにした場合は、そのチェック名もブランチ保護の必須チェックに加える。
 4. **認証を置き換える。** 第4章の最大の問題。テストを先に書いてから、`requireUser()` / `requireStaff()` の振る舞いを保ったまま内部を入れ替える。
 5. **配備先と DB を決め、デプロイを自動化する。** マイグレーションは `prisma migrate deploy`、seed は本番で実行されないようにする。
 6. **限定公開し、第5章の改善を進める。**
@@ -116,8 +116,8 @@ npm run dev                  # http://localhost:3000
 
 ### リポジトリの状況
 
-- `main` に PR #1（`feature/initial-setup`）がマージ済み。
-- 作業ブランチ `docs/update-claude-md` から PR を出している（CLAUDE.md への TDD 必須ルールと補足説明、この `HANDOVER.md`、CI の追加）。マージされるまでは `main` に入っていない。
+- `main` に次の PR がマージ済み。#1（`feature/initial-setup`、PoC の実装）、#2（`docs/update-claude-md`、TDD 必須ルール・この `HANDOVER.md`・CI の追加）。
+- **`main` のブランチ保護（設定済み）：** PR 経由でのみ変更でき、CI の `lint / typecheck / build` が成功し、最新の `main` を取り込んでいることが必須。承認は 0 人でよい。force push とブランチ削除は禁止。管理者には強制しない（`enforce_admins: false`）。チェック名（`ci.yml` の `name`）を変えるときは、保護の設定も一緒に直す。
 
 ### 未決事項
 
