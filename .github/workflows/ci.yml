@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# 同じブランチで新しい実行が始まったら、古い実行は止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint / typecheck / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # ビルドは DB に接続しないが、環境変数の存在は要る。値はダミーで、秘密情報ではない
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      SESSION_SECRET: ci-only-dummy-secret-ci-only-dummy-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # postinstall で prisma generate が走り、src/generated/prisma が作られる
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # LayoutProps などのルート型を先に生成してから型チェックする
+      - name: Typecheck
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+
+      # TODO: テスト基盤を導入したら、ここに `npm test` を足す（CLAUDE.md の TDD ルールを参照）

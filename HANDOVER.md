@@ -66,7 +66,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。環境の判定は無い | 本番 DB に対しては絶対に実行されないようにする（環境を見て拒否するガード、または開発専用に分離）。本番の初期データ（管理者・FAQ）を入れる別手順 |
 | マイグレーション | `prisma migrate dev` で作成。`init` の1本のみ | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
-| テスト | 自動テストも CI（`.github` など）も無い | テスト基盤を入れ、デプロイ前にテスト・lint・型チェック・ビルドを自動で走らせる（第6章） |
+| テスト | 自動テストは無い。CI（`.github/workflows/ci.yml`）は lint・型チェック・ビルドだけを PR と `main` への push で走らせる | テスト基盤を入れ、CI にテストの実行を足す（第6章） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
 
 ## 5. 公開後でもよい改善
@@ -88,7 +88,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 1. **テスト基盤を入れる。** フレームワークを選び、`npm test` を用意する。DB を使うテストは開発用 DB を壊さないよう、別 DB かトランザクションで分ける。
 2. **不変条件をテストにする。** 第3章の決まりのうち、これまで curl と grep で人が確かめていたものを、自動テストにする。例：`lib/portal.ts` の戻り値に `NOTE` や優先度・期限が含まれないこと、他人のチケットが見えないこと、利用者が `lib/tickets.ts` を呼ぶと弾かれること、`parseFilter` / `parseTicketId` の不正値の扱い。
-3. **CI を用意する。** プルリクエストごとにテスト・`npm run lint`・`npx tsc --noEmit`・`npm run build` を走らせる。`main` は GitHub 側で保護する。
+3. **CI にテストを足し、`main` を保護する。** CI は lint・型チェック・ビルドを走らせるところまで入っている。テスト基盤を入れたら `npm test` を足す。さらに、CI の成功を必須にするブランチ保護を GitHub 側で設定する（まだ設定していない）。
 4. **認証を置き換える。** 第4章の最大の問題。テストを先に書いてから、`requireUser()` / `requireStaff()` の振る舞いを保ったまま内部を入れ替える。
 5. **配備先と DB を決め、デプロイを自動化する。** マイグレーションは `prisma migrate deploy`、seed は本番で実行されないようにする。
 6. **限定公開し、第5章の改善を進める。**
@@ -117,7 +117,7 @@ npm run dev                  # http://localhost:3000
 ### リポジトリの状況
 
 - `main` に PR #1（`feature/initial-setup`）がマージ済み。
-- 作業ブランチ `docs/update-claude-md` にコミット `6df32fb`（CLAUDE.md に TDD 必須のルールと補足説明を追記）があり、**push と PR はまだ**。引き継ぎ前にマージするかを決める。
+- 作業ブランチ `docs/update-claude-md` から PR を出している（CLAUDE.md への TDD 必須ルールと補足説明、この `HANDOVER.md`、CI の追加）。マージされるまでは `main` に入っていない。
 
 ### 未決事項
 

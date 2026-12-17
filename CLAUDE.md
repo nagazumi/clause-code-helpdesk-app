@@ -98,6 +98,10 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - 「内部情報を利用者に見せない」「認可（`requireStaff()` / `requireUser()`）」「Server Action の入力検証」は、この POC で最も壊したくない部分なので、変更のたびに対応するテストを先に書く（内部メモ・優先度・期限がポータルの取得結果に含まれないこと、権限のない呼び出しが拒否されること、など）。
 - **テストフレームワークはまだ無い。** TDD を始める最初の作業として導入する（導入するもの・`npm test` などのコマンドは、決まり次第このファイルの「コマンド」に追記する）。DB を使うテストは、開発用の DB を壊さないよう、別のデータベースかトランザクションで分ける。
 
+## 開発ルール（CI）
+
+`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。テスト基盤を導入したら、同じファイルに `npm test` を足す。
+
 ## 開発ルール（フック）
 
 `.claude/settings.json` のフックが次を止める。`main` / `master` / `develop` 上でのファイル編集とコミット（作業ブランチで行う）、`rm -rf`、force push、`DROP TABLE`。コミットは `/commit`、CHANGELOG への追記は `/changelog` を使う。
