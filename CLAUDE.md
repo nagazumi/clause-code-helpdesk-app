@@ -39,6 +39,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 | `/login` | ユーザーを選ぶだけの簡易ログイン（パスワードなし） | 誰でも |
 | `/admin`、`/admin/tickets/[id]` | 3ペインのチケット管理。絞り込みは `?view=&status=&q=` | スタッフ（ADMIN / AGENT） |
 | `/admin/faqs` | FAQ の追加・編集・公開切替・削除 | スタッフ |
+| `/admin/users` | ユーザーの追加・編集・役割変更・停止/再開。`?q=&role=&status=` | 管理者（ADMIN）のみ |
 | `/portal` | FAQ 検索、問い合わせフォーム、自分のチケット一覧 | 誰でも（問い合わせとチケットはログイン必須） |
 | `/portal/tickets/[id]` | 自分のチケットの進捗・会話・返信 | 依頼者本人 |
 
@@ -51,7 +52,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - **DB 層は Prisma 7：** `src/lib/prisma.ts` が `PrismaClient` を1つだけ持つ（`@prisma/adapter-pg` 経由。開発時は `globalThis` にキャッシュ）。`server-only` を import しているので Client Component から import してはいけない。クライアントは `src/generated/prisma/` に生成され（gitignore 済み。`npm install` の `postinstall` で生成）、import は `@/generated/prisma/client`（末尾の `/client` が必要）。
 - **Prisma のバージョンは 7.10.1 に固定している：** npm の `latest` タグが 8.0 の RC を指しているため。`prisma` / `@prisma/client` / `@prisma/adapter-pg` は3つとも同じ版に揃えること。
 - **DB の URL は `prisma.config.ts` にある：** `schema.prisma` には書かない。Prisma CLI は `.env.local` を自動では読まないので、設定ファイルで `dotenv` に `.env.local` を読ませている。
-- **データ層は `src/lib/` に置く：** `tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`。画面は Prisma を直接呼ばず、ここを経由する。
+- **データ層は `src/lib/` に置く：** `users.ts`（ユーザー管理。管理者のみ。ADR-0005）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`。画面は Prisma を直接呼ばず、ここを経由する。
 - **`lib/` の補助ファイル：** `ticket-filter.ts` は URL の `?view=&status=&q=` を検証して `TicketFilter` にする（`parseFilter`）／URL に戻す（`filterToQuery`）。不正な値は既定値（`view=mine`）に戻る。`ticket-id.ts` の `parseTicketId` は URL の id を検証し、不正なら 404 にする（`/admin/tickets/[id]` と `/portal/tickets/[id]` で使う）。
 - **会話・内部メモ・履歴は `ticket_events` 1テーブル：** `type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけは名前）。
 - **ステータス等の変更は、チケット更新・履歴・通知を同じトランザクションで書く**（`ticket-mutations.ts`）。通知は自分宛だけを操作できる（`updateMany` の `where` に `userId` を入れている）。
@@ -61,7 +62,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - セッションは cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"` を入れる簡易方式（`src/lib/session.ts`）。署名があるので userId を書き換えてもなりすませない。再 seed するとユーザー ID が変わるので、古い cookie は無効になって `/login` に戻される（正しい挙動）。
 - `src/lib/auth.ts` の `requireStaff()` / `requireUser()`（管理者だけの操作は `requireAdmin()`）で認可する。停止したユーザー（`users.disabled_at`）は `getCurrentUser()` が null を返すので、cookie が有効でも締め出される。担当者の候補・担当にできる人・通知の宛先は、`lib/staff.ts` の `ACTIVE_STAFF_WHERE`（停止していないスタッフ）で絞る。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
 - Server Action（`src/app/actions/`）は引数を信用せず、形（id の範囲・enum の値・文字数）を検証してから `lib/` に渡す。
-- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）だけは `lib/session.ts` と `prisma` を使う。
+- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`users.ts` → `lib/users.ts`（管理者）、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）だけは `lib/session.ts` と `prisma` を使う。
 
 ### 内部情報を利用者に見せない（最重要）
 

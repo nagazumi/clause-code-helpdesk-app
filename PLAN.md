@@ -50,7 +50,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - 発言者ラベルを「発言者 ID とチケットの依頼者 ID の比較」に変更（役割を変えても過去の発言のラベルが変わらないように）
 - 簡易ログインの一覧と `loginAction` から停止ユーザーを外す（PR-5a までの間）。seed に停止中のユーザーを1人足す
 
-### PR-4 ユーザー管理画面 `/admin/users`（`feature/user-admin`）
+### PR-4 ユーザー管理画面 `/admin/users`（`feature/user-admin`） ✔ ADR-0005（ページ送りなし・昇格は PR-5a まで拒否に変更）
 - `lib/users.ts`（全関数の先頭で `requireAdmin()`）
   - `listUsers({ q, role, status, page })`（件数上限＋ページ送り）、`createUser`、`updateUser(id, { name, email })`
   - email の正規化関数を1つにまとめる（trim＋小文字化）。重複は事前確認に加えて P2002 も「すでに登録されています」に変換

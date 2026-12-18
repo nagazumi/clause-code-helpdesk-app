@@ -1,6 +1,7 @@
 import type {
   Category,
   Priority,
+  Role,
   TicketStatus,
 } from "@/generated/prisma/client";
 
@@ -65,3 +66,9 @@ export function formatRelative(date: Date, now: number = Date.now()): string {
   const days = Math.floor(hours / 24);
   return days === 1 ? "昨日" : `${days}日前`;
 }
+
+export const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "管理者",
+  AGENT: "担当者",
+  REQUESTER: "利用者",
+};
