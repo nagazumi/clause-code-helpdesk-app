@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # edited: PR 本文を直したら、completion-check を再判定する
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -78,3 +80,28 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
           retention-days: 14
+
+  # PR の完了判定（ADR・テスト・CHANGELOG・HANDOVER・完了チェック）。判定は scripts/check-pr.mjs
+  # 方針は docs/adr/0003-mechanical-completion-checks.md。まだ main のブランチ保護の必須チェックには入れていない
+  # （偽陽性で main が止まらないか、しばらく見てから、人間が必須に加えるかを決める）
+  completion-check:
+    name: completion-check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # base との差分（git diff base...HEAD）を取るため
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check completion criteria
+        run: node scripts/check-pr.mjs --base "origin/${BASE_REF}"
+        env:
+          # 本文とブランチ名は、シェルに直接埋め込まず、環境変数で渡す（インジェクション対策）
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}

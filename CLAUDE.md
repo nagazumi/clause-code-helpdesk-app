@@ -103,7 +103,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 ## 開発ルール（CI）
 
-`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。続けて `npm run test:coverage` を実行し、`coverage/` を Artifact（14日保持）として保存する（CI の postgres service の `helpdesk_test` に、`TEST_DATABASE_URL` で接続する）。ジョブ名 `lint / typecheck / build` は `main` のブランチ保護の必須チェック名なので変えない。
+`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。続けて `npm run test:coverage` を実行し、`coverage/` を Artifact（14日保持）として保存する（CI の postgres service の `helpdesk_test` に、`TEST_DATABASE_URL` で接続する）。ジョブ名 `lint / typecheck / build` は `main` のブランチ保護の必須チェック名なので変えない。PR のときだけ、別ジョブ `completion-check`（`scripts/check-pr.mjs`）が完了の基準を検査する。まだ必須チェックには入れていない（ADR-0003）。
 
 ## 開発ルール（ブランチ名）
 
@@ -154,12 +154,12 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 |---|---|---|
 | ブランチ | 作業ブランチを切る・push する（`main` から切り、名前は上の規則に従う） | `main` / `master` / `develop` への直接 push、force push |
 | PR | 作る。説明には概要・内容・確認したことを書く | — |
-| マージ | 次の**すべて**を満たす `docs/` `test/` `fix/` の PR：CI が成功／`src/` を変えるなら `/code-review` の指摘を処理済み（直した、または理由を PR に書いた）／認証・認可・セッション・内部情報（`lib/portal.ts`、`lib/auth.ts`、`lib/session.ts`）・`prisma/` を変えていない | `feature/` と `chore/` の PR（CI や依存の設定を変えるため）、上の条件を1つでも満たさない PR、不可逆な判断を含む PR |
+| マージ | 次の**すべて**を満たす `docs/` `test/` `fix/` の PR：CI のチェックがすべて成功（`completion-check` を含む）／`src/` を変えるなら `/code-review` の指摘を処理済み（直した、または理由を PR に書いた）／認証・認可・セッション・内部情報（`lib/portal.ts`、`lib/auth.ts`、`lib/session.ts`）・`prisma/` を変えていない／PR 本文で免除（「項目: 不要 - 理由」）を使っていない | `feature/` と `chore/` の PR（CI や依存の設定を変えるため）、上の条件を1つでも満たさない PR、不可逆な判断を含む PR |
 | ブランチの削除 | マージ済みの PR の作業ブランチを、ローカルとリモートの両方で消す | それ以外のブランチ |
 | DB | 開発用・テスト用 DB へのマイグレーション・seed | 共有環境・本番への適用（不可逆。上の「不可逆な判断」に従う） |
 | 依存 | 既存の固定バージョン内での追加（ADR を書く） | 固定バージョン（Prisma など）の変更、major の更新 |
 
-マージは、`gh pr merge`（マージコミット）で行う。`/ship` と `/steward` のスキルは「PR をマージしない」と定めているので、マージはそれらを使わず、上の条件を確かめたうえで行う。
+マージは、`gh pr merge`（マージコミット）で行う。`gh pr merge` の前に、フック（`.claude/hooks/check-pr-completion.sh`）がこの条件を確かめ、満たさなければ確認（ask）になる。人間が頼んだマージは、確認を通せばできる。`/ship` と `/steward` のスキルは「PR をマージしない」と定めているので、マージはそれらを使わず、上の条件を確かめたうえで行う。
 
 ### 完了の基準（PR を出す前に、全部満たす）
 
@@ -169,6 +169,9 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - 利用者から見える変更は CHANGELOG.md に、状況が変わったことは HANDOVER.md・README・CLAUDE.md に反映した
 - 重要な判断を含むなら、ADR を書いた
 - 失敗するテストを残していない。スキップ・弱めることで通していない
+- PR 本文に「## 完了チェック」（`.github/pull_request_template.md`）を書き、全部 `[x]` にした。ADR・テスト・CHANGELOG・HANDOVER を満たせないときだけ、「項目: 不要 - 理由」の1行で免除する（理由が空だと無効。免除を使った PR は、人間がマージする）
+
+上のうち、ADR・テスト（`src/lib` と Server Action）・CHANGELOG・HANDOVER の差分と、完了チェックの箱は、`gh pr create` の前のフックと、CI の `completion-check` ジョブが、`scripts/check-pr.mjs` で機械的に検査する。TDD の順序と `/code-review` の実質は、機械では確認できないので、自己申告になる。
 
 ### 止まる条件（止まって、人間に報告する）
 
@@ -183,8 +186,18 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 報告には、**何が起きたか／試したこと／選択肢／推奨**を書く。
 
+## 開発ルール（HANDOVER.md の更新）
+
+HANDOVER.md は、本番化の担当者が最初に読む引き継ぎ書。**実際の状態とずれると、害になる。**
+
+- **更新責任者：** その変更を入れた PR の作者（Claude でも人間でも）。**変更と同じ PR で**更新する。別の PR に回さない。
+- **更新するタイミング：** 次のどれかを含む PR は、マージ前に HANDOVER.md を直す。スキーマ・マイグレーション／環境や配備に関わるファイル（`.env.example`、`docker-compose.yml`、`.github/workflows/`）／認証・セッション／依存（`dependencies`）／`next.config.ts`／「公開前に直すこと」の項目の解消／見つけた未解決の問題・既知のバグ。
+- **機械の検査：** 上のファイルを変えて HANDOVER.md の差分が無いと、`completion-check` が失敗する。影響が無いときは、PR 本文に「HANDOVER: 不要 - 理由」と書く。
+- **棚卸し：** 人間（本番化の担当者）が、本番公開の前と、PLAN.md の区切りごとに、HANDOVER.md を実際のコードと突き合わせる。機械が見られるのは、差分の有無だけ。
+- **書かないこと：** コードや git の履歴から分かること、個人用の設定、一時的な作業メモ。
+
 ## 開発ルール（フック）
 
-`.claude/settings.json` のフックが次を止める。`main` / `master` / `develop` 上でのファイル編集とコミット（作業ブランチで行う）、`rm -rf`、force push、`DROP TABLE`。コミットは `/commit`、CHANGELOG への追記は `/changelog` を使う。
+`.claude/settings.json` のフックが次を止める。`main` / `master` / `develop` 上でのファイル編集とコミット（作業ブランチで行う）、`rm -rf`、force push、`DROP TABLE`。あわせて、`gh pr create` で完了の基準を満たさない PR を拒否し、`gh pr merge` で自分でマージしてよい条件を満たさなければ確認にする（`check-pr-completion.sh`）。コミットは `/commit`、CHANGELOG への追記は `/changelog` を使う。
 
 `main` 上でも `npm run dev` での起動・動作確認・DB の seed は問題なく行える（止められるのはファイルの編集とコミットだけ）。修正が必要になったら、先に `git switch -c <作業ブランチ名>` で作業ブランチを作ってから編集する。
