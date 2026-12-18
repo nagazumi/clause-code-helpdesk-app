@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireStaff } from "@/lib/auth";
+import { USER_ADMIN_LOCK } from "@/lib/users";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/ticket-labels";
@@ -84,6 +85,8 @@ export async function changeTicket(
   const actor = await requireStaff();
 
   return prisma.$transaction(async (tx): Promise<MutationResult> => {
+    // ユーザー管理の操作（停止・降格）と同時に走らないよう、チケットを読む前に共有ロックを取る
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${USER_ADMIN_LOCK})`;
     const ticket = await tx.ticket.findUnique({
       where: { id: ticketId },
       include: { assignee: { select: { name: true } } },
@@ -94,10 +97,27 @@ export async function changeTicket(
       const next = STATUSES.find((s) => s === value);
       if (!next) return fail("ステータスが正しくありません。");
       if (next === ticket.status) return { ok: true };
+      // 解決済みを再開するとき、担当が停止・降格した人なら未割り当てに戻す（その人に未解決の担当を残さない）
+      const staleAssignee =
+        next !== "RESOLVED" && ticket.assigneeId !== null && (await activeStaffId(tx, ticket.assigneeId)) === null;
       await tx.ticket.update({
         where: { id: ticketId },
-        data: { status: next, resolvedAt: next === "RESOLVED" ? new Date() : null },
+        data: {
+          status: next,
+          resolvedAt: next === "RESOLVED" ? new Date() : null,
+          ...(staleAssignee ? { assigneeId: null } : {}),
+        },
       });
+      if (staleAssignee) {
+        await tx.ticketEvent.create({
+          data: {
+            ticketId,
+            type: "ASSIGNEE_CHANGE",
+            authorId: actor.id,
+            meta: { from: ticket.assignee?.name ?? null, to: null },
+          },
+        });
+      }
       await tx.ticketEvent.create({
         data: {
           ticketId,
