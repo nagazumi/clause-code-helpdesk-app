@@ -42,7 +42,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - `parseFilter` / `parseTicketId`（`expectNotFound`）
 - HTML に内部情報が出ないことの確認は、async の Server Component を Vitest で描画できないので**手動（curl + grep）のまま**とし、CLAUDE.md に明記する
 
-### PR-3 ユーザーの停止と管理者権限の土台（`feature/user-status`）
+### PR-3 ユーザーの停止と管理者権限の土台（`feature/user-status`）✔ ADR-0004
 - スキーマ：`User.disabledAt DateTime?`
 - `lib/auth.ts`：`getCurrentUser()` は停止中なら null、`requireAdmin()` を追加
 - `lib/staff.ts`（新規・小さく）に「有効なスタッフ」の条件をまとめ、上記4か所で使う（`portal.ts:76` の「自分を除く」は残す）

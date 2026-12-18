@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_STAFF_WHERE } from "@/lib/staff";
 import { escapeLike } from "@/lib/search";
 import type { TicketFilter } from "@/lib/ticket-filter";
 
@@ -84,11 +85,11 @@ export const getTicketDetail = cache(async (id: number) => {
   });
 });
 
-/** 担当者の候補（管理者・担当者）。利用者は含めない */
+/** 担当者の候補（停止していない管理者・担当者）。利用者は含めない */
 export async function listStaff() {
   await requireStaff();
   return prisma.user.findMany({
-    where: { role: { in: ["ADMIN", "AGENT"] } },
+    where: ACTIVE_STAFF_WHERE,
     orderBy: { id: "asc" },
     select: { id: true, name: true },
   });

@@ -43,7 +43,7 @@ export async function MyTicketDetail({ params }: { params: Promise<{ id: string 
             {event.type === "REPLY" ? (
               <TicketMessage
                 name={event.author?.name ?? "サポート"}
-                label={event.author?.role === "REQUESTER" ? "あなた" : "サポート担当"}
+                label={event.author?.id === ticket.requesterId ? "あなた" : "サポート担当"}
                 at={event.createdAt}
                 body={event.body ?? ""}
               />

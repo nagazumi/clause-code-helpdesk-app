@@ -27,6 +27,10 @@ async function main() {
     prisma.user.create({ data: { name: "株式会社ミナト", email: "minato@example.com", role: "REQUESTER" } }),
     prisma.user.create({ data: { name: "佐藤 健", email: "sato@example.com", role: "REQUESTER" } }),
   ]);
+  // 停止中のスタッフ（ログイン一覧・担当者の候補・通知の宛先に出ないことの確認用）
+  await prisma.user.create({
+    data: { name: "高橋（停止中）", email: "takahashi@example.com", role: "AGENT", disabledAt: new Date() },
+  });
 
   // --- チケット（案Aのモックと同じ内容） ---
   const loginTicket = await prisma.ticket.create({

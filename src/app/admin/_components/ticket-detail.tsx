@@ -61,7 +61,7 @@ export async function TicketDetail({
           .filter((event) => event.type !== "CREATED")
           .map((event) => (
             <li key={event.id}>
-              <EventItem event={event} />
+              <EventItem event={event} requesterId={ticket.requester.id} />
             </li>
           ))}
       </ol>
@@ -89,13 +89,13 @@ function describeChange(event: TicketEvent): string {
   }
 }
 
-function EventItem({ event }: { event: TicketEvent }) {
+function EventItem({ event, requesterId }: { event: TicketEvent; requesterId: number }) {
   if (event.type === "REPLY" || event.type === "NOTE") {
     const isNote = event.type === "NOTE";
     return (
       <Message
         name={event.author?.name ?? "システム"}
-        label={event.author?.role === "REQUESTER" ? "依頼者" : "担当者"}
+        label={event.author?.id === requesterId ? "依頼者" : "担当者"}
         tag={isNote ? "内部メモ" : "返信"}
         at={event.createdAt}
         body={event.body ?? ""}

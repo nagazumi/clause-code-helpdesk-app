@@ -21,7 +21,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const userId = await getSessionUserId();
   if (userId === null) return null;
   return prisma.user.findUnique({
-    where: { id: userId },
+    // 停止中のユーザーは、有効な cookie を持っていても未ログインとして扱う（即時に締め出す）
+    where: { id: userId, disabledAt: null },
     select: { id: true, name: true, role: true },
   });
 });
@@ -37,5 +38,12 @@ export async function requireUser(): Promise<CurrentUser> {
 export async function requireStaff(): Promise<CurrentUser> {
   const user = await requireUser();
   if (!isStaff(user.role)) redirect("/portal");
+  return user;
+}
+
+/** 管理者（ADMIN）でなければ弾く。担当者（AGENT）は /admin、利用者は /portal へ */
+export async function requireAdmin(): Promise<CurrentUser> {
+  const user = await requireStaff();
+  if (user.role !== "ADMIN") redirect("/admin");
   return user;
 }
