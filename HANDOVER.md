@@ -68,7 +68,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | ユーザー登録 | 管理者が `/admin/users` で追加できる。利用者の自己登録は無い | 利用者の登録方法（自己登録 / 招待 / 既存のアカウント基盤と連携）と、スタッフの発行・停止の手順 |
 | 署名鍵 | `SESSION_SECRET`（32 文字以上必須）を `.env.local` から読む | 本番のシークレット管理（環境変数・シークレットマネージャ）と、ローテーション手順。鍵を変えると全セッションが無効になる |
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
-| seed | `npm run db:seed` は全テーブルを削除してから作る。環境の判定は無い | 本番 DB に対しては絶対に実行されないようにする（環境を見て拒否するガード、または開発専用に分離）。本番の初期データ（管理者・FAQ）を入れる別手順 |
+| seed | `npm run db:seed` は全テーブルを削除してから作る。`NODE_ENV=production` と、手元（localhost / 127.0.0.1 / ::1）以外の接続先は `prisma/seed-guard.ts` が拒否する | 本番の初期データ（管理者・FAQ）を入れる別手順（seed は使わない） |
 | マイグレーション | `prisma migrate dev` で作成。`init` の1本のみ | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
 | テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約 93%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 認証を置き換えるときに、テストを先に書く（第6章。`PLAN.md`） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
