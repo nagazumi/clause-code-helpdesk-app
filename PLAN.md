@@ -65,7 +65,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - 画面：`src/app/admin/users/page.tsx` ＋ `_components/`（一覧・追加/編集フォーム・行の操作・付け替えダイアログ）。`npx shadcn@latest add dialog alert-dialog`。`searchParams` は Promise のまま Suspense 内で await。ページは `admin/faqs/page.tsx` と同じく `h-full overflow-auto`
 - `admin/layout.tsx` のヘッダーに「ユーザー」リンク（ADMIN のときだけ）。保護は画面ではなく `requireAdmin()` が担う
 
-### PR-5a パスワードと DB セッション（`feature/password-auth`）✔ ADR-0006（`SESSION_SECRET` の削除は 5b の後の別 PR に変更）
+### PR-5a パスワードと DB セッション（`feature/password-auth`）✔ ADR-0006（`SESSION_SECRET` の削除は別 PR `chore/remove-session-secret` ✔ ADR-0008）
 - スキーマ：`User.passwordHash String?`、`Session`（`tokenHash` unique、`userId`、`expiresAt`、`onDelete: Cascade`）、`LoginThrottle`（正規化メールのハッシュ／IP をキーに回数とウィンドウ）
 - `lib/password.ts`（`server-only` は付けない＝seed とスクリプトからも使える）：`scrypt`、N=2^17・r=8・p=1・`maxmem` 明示、`scrypt$N$r$p$salt$hash` 形式で保存、ログイン成功時にパラメータが古ければ作り直す。長さ 10〜128
 - `lib/session.ts` の**内部だけ**差し替え（公開関数のシグネチャは維持）

@@ -1,9 +1,9 @@
 import "server-only";
-import { createHmac } from "node:crypto";
 import type { Role } from "@/generated/prisma/client";
 import { normalizeEmail } from "@/lib/email";
 import { hashPassword, needsRehash, validatePassword, verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import { throttleKey } from "@/lib/throttle";
 
 /** どの失敗理由でも、この同じ文言を返す（アカウントの有無・停止・制限中を区別させない） */
 export const GENERIC_LOGIN_ERROR = "メールアドレスかパスワードが違います";
@@ -25,17 +25,8 @@ const MAX_DELAY_SECONDS = 15 * 60;
 const WINDOW_MS = 60 * 60 * 1000;
 const TIMING_PASSWORD = "timing-equalizer-not-a-real-password";
 
-function pepper(): string {
-  const value = process.env.SESSION_SECRET;
-  if (!value || value.length < 32) {
-    throw new Error("SESSION_SECRET が未設定、または 32 文字未満です（.env.local を確認）");
-  }
-  return value;
-}
-
-/** 生のメール・IP を DB に残さない。素のハッシュだと辞書で逆引きされるので HMAC にする */
-const keyOf = (kind: "email" | "ip", value: string) =>
-  createHmac("sha256", pepper()).update(`${kind}:${value}`).digest("hex");
+/** 生のメール・IP を DB に残さない（ハッシュの作り方は lib/throttle.ts、ADR-0008） */
+const keyOf = (kind: "email" | "ip", value: string) => throttleKey(kind, value);
 
 let dummyHash: Promise<string> | undefined;
 /** 存在しない・使えないアカウントのときに照合する相手。毎回同じ計算量を使わせる */

@@ -26,7 +26,7 @@ Next.js 16（App Router）/ TypeScript / Tailwind CSS v4 / shadcn/ui / Prisma 7 
 
 ```bash
 npm install
-cp .env.example .env.local     # SESSION_SECRET を `openssl rand -hex 32` の結果に書き換える
+cp .env.example .env.local     # 開発ではそのままで動く（本番で要る設定は .env.example のコメントを参照）
 npm run db:up                  # PostgreSQL を起動（ホスト側ポート 5433）
 npm run db:migrate             # テーブルを作成
 npm run db:seed                # 初期データを投入

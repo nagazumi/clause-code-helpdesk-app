@@ -31,7 +31,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 テストは Vitest 5（Node 24.15 以上が必要）。`tests/` に置き、DB を使うテストは開発用 DB と同じコンテナ内の別 DB `helpdesk_test` を使う。接続先は `.env.test` の `TEST_DATABASE_URL`（`DATABASE_URL` は使わない）で、DB 名が `_test` で終わらないと `tests/support/db-guard.ts` が実行を止める。各テストの前に全テーブルを空にする（`_prisma_migrations` を除く）。画面の確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認も併用する。
 
-`.env.local`（gitignore 済み）に `DATABASE_URL` と `SESSION_SECRET`（32 文字以上。ログイン失敗の回数を数えるキーの HMAC に使う）が要る。ひな形は `.env.example`。seed の開発用ユーザーは全員同じパスワード（README 参照）。
+`.env.local`（gitignore 済み）に `DATABASE_URL` が要る。ひな形は `.env.example`。任意の `LOGIN_THROTTLE_PEPPER` は、制限のキー（メール・IP のハッシュ）に混ぜる秘密で、未設定でも動く（ADR-0008。本番では設定する）。seed の開発用ユーザーは全員同じパスワード（README 参照）。
 
 ## 画面
 
@@ -110,7 +110,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 ## 開発ルール（CI）
 
-`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。続けて `npm run test:coverage` を実行し、`coverage/` を Artifact（14日保持）として保存する（CI の postgres service の `helpdesk_test` に、`TEST_DATABASE_URL` で接続する）。ジョブ名 `lint / typecheck / build` は `main` のブランチ保護の必須チェック名なので変えない。PR のときだけ、別ジョブ `completion-check`（`scripts/check-pr.mjs`）が完了の基準を検査する。まだ必須チェックには入れていない（ADR-0003）。
+`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` だけを渡している。続けて `npm run test:coverage` を実行し、`coverage/` を Artifact（14日保持）として保存する（CI の postgres service の `helpdesk_test` に、`TEST_DATABASE_URL` で接続する）。ジョブ名 `lint / typecheck / build` は `main` のブランチ保護の必須チェック名なので変えない。PR のときだけ、別ジョブ `completion-check`（`scripts/check-pr.mjs`）が完了の基準を検査する。まだ必須チェックには入れていない（ADR-0003）。
 
 ## 開発ルール（ブランチ名）
 

@@ -24,7 +24,6 @@ jobs:
     env:
       # ビルドは DB に接続しないが、環境変数の存在は要る。値はダミーで、秘密情報ではない
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-      SESSION_SECRET: ci-only-dummy-secret-ci-only-dummy-secret
     # テスト用の PostgreSQL。DB 名は _test で終わらせる（tests/support/db-guard.ts が検査する）
     services:
       postgres:

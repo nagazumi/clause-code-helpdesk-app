@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authenticate, GENERIC_LOGIN_ERROR } from "@/lib/login";
 import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
@@ -13,6 +13,20 @@ async function userWithPassword(overrides: Parameters<typeof createUser>[0] = {}
 }
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 18, 12, 0, seconds));
+
+describe("authenticate（秘密の設定が無くても）", () => {
+  it("LOGIN_THROTTLE_PEPPER が無くても、ログインと失敗の制限が動く", async () => {
+    vi.stubEnv("LOGIN_THROTTLE_PEPPER", "");
+    try {
+      await userWithPassword({ email: "nopepper@example.com" });
+      expect((await authenticate("nopepper@example.com", PASSWORD, {})).ok).toBe(true);
+      for (let i = 0; i < 5; i++) await authenticate("nopepper@example.com", "wrong-password-x", { now: at(i) });
+      expect((await prisma.loginThrottle.findFirstOrThrow()).lockedUntil).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
 
 describe("authenticate", () => {
   it("正しいメール・パスワードで成功する（メールは大文字小文字・前後の空白を無視）", async () => {
