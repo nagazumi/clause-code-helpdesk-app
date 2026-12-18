@@ -19,6 +19,14 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
         ],
       },
+      // 招待・リセットのリンクのトークンは URL に載る。他のサイトへ Referer で漏らさず、キャッシュもさせない
+      {
+        source: "/setup-password",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
     ];
   },
   turbopack: {

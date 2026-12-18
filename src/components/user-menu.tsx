@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { logoutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -15,6 +16,9 @@ export async function UserMenu() {
   return (
     <form action={logoutAction} className="flex items-center gap-3">
       <span className="hidden text-sm whitespace-nowrap sm:inline">{user.name}</span>
+      <Link href="/account/password" className="text-sm whitespace-nowrap text-muted-foreground hover:text-foreground">
+        パスワード
+      </Link>
       <Button type="submit" variant="outline" size="sm">
         ログアウト
       </Button>

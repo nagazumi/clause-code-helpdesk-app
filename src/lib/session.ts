@@ -1,17 +1,13 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { hashToken, newToken, TOKEN_PATTERN } from "@/lib/token";
 
 // サーバー側セッション。cookie にはランダムなトークン（32 byte）だけを入れ、DB にはその SHA-256 だけを持つ
 // （DB が漏れても cookie は作れない）。期限は DB の expires_at で判定し、行を消せば即座に無効になる。
 // 本番の cookie 名は __Host- 付き（secure・path=/・Domain なしを、ブラウザが強制する）。
 const COOKIE_NAME = process.env.NODE_ENV === "production" ? "__Host-helpdesk_session" : "helpdesk_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
-// 43 文字の base64url（32 byte）以外は、DB を引く前に捨てる。古い形式（"<id>.<署名>"）や極端に長い値もここで落ちる
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 async function currentToken(): Promise<string | null> {
   const value = (await cookies()).get(COOKIE_NAME)?.value;
@@ -39,7 +35,7 @@ export async function setSession(userId: number): Promise<void> {
     where: { OR: [{ expiresAt: { lt: new Date() } }, ...(previous ? [{ tokenHash: hashToken(previous) }] : [])] },
   });
 
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
   await prisma.session.create({
     data: { tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + MAX_AGE_SECONDS * 1000) },
   });

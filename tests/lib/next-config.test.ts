@@ -10,4 +10,12 @@ describe("next.config のレスポンスヘッダー", () => {
     expect(header("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     expect(header("X-Content-Type-Options")).toBe("nosniff");
   });
+
+  it("/setup-password は、トークンを Referer に載せず、キャッシュもしない", async () => {
+    const rules = await nextConfig.headers!();
+    const rule = rules.find((r) => r.source === "/setup-password")!;
+    const header = (key: string) => rule.headers.find((h) => h.key === key)?.value;
+    expect(header("Referrer-Policy")).toBe("no-referrer");
+    expect(header("Cache-Control")).toContain("no-store");
+  });
 });

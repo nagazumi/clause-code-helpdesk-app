@@ -80,7 +80,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - seed：開発ユーザーに共通の開発用パスワード（README に記載）、Session を先に削除
 - `SESSION_SECRET` を削除（コード・`.env.example`・CI・README・CLAUDE.md）
 
-### PR-5b 招待・リセットとパスワード変更（`feature/password-setup`）
+### PR-5b 招待・リセットとパスワード変更（`feature/password-setup`）✔ ADR-0007
 - スキーマ：`AuthToken`（`tokenHash`、`userId`、`purpose: INVITE | RESET`、`expiresAt`、`usedAt`、Cascade）
 - `/setup-password?token=`：**GET では何も書き換えない**（チャットのリンクプレビュー対策）。送信時に `updateMany({ where: { tokenHash, usedAt: null, expiresAt: { gt: now } } })` の件数で使用済みにする → パスワード設定 → 全セッション削除 → 本人の新しいセッション作成。`Referrer-Policy: no-referrer`。トークン検証は Suspense の内側
 - ユーザー管理に「招待リンクを発行」「リセットリンクを発行」。URL は `APP_ORIGIN` 環境変数から組み立て、発行直後に1回だけ表示。新しく発行・停止・役割変更で古いトークンを無効化。期限は招待 7 日・リセット 24 時間

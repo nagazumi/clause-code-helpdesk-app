@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { refresh } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { changeUserRoleAction, saveUserAction, setUserDisabledAction } from "@/app/actions/users";
+import { changeUserRoleAction, issueAuthLinkAction, saveUserAction, setUserDisabledAction } from "@/app/actions/users";
 import { createTicket, createUser } from "../support/factories";
 import { expectRedirect, loginAs } from "../support/session";
 
@@ -53,5 +54,43 @@ describe("ユーザー管理の Server Action", () => {
     const agent = await createUser({ role: "AGENT" });
     await saveUserAction({}, form({ id: String(agent.id), name: "改名", email: "n@example.com", role: "ADMIN" }));
     expect(await prisma.user.findUniqueOrThrow({ where: { id: agent.id } })).toMatchObject({ name: "改名", role: "AGENT" });
+  });
+});
+
+describe("issueAuthLinkAction", () => {
+  it("管理者以外は弾かれる", async () => {
+    const target = await createUser({ role: "AGENT" });
+    await loginAs(await createUser({ role: "AGENT" }));
+    await expectRedirect(issueAuthLinkAction(target.id, "INVITE"), "/admin");
+  });
+
+  it("不正な id・purpose は lib に渡さずエラーにする", async () => {
+    await loginAs(await createUser({ role: "ADMIN" }));
+    const agent = await createUser({ role: "AGENT" });
+    for (const [id, purpose] of [[-1, "INVITE"], [1.5, "INVITE"], [agent.id, "ROOT"], [agent.id, ""]] as const) {
+      expect((await issueAuthLinkAction(id, purpose)).error).toBeTruthy();
+    }
+    expect(await prisma.authToken.count()).toBe(0);
+  });
+
+  it("成功するとリンクを返す", async () => {
+    await loginAs(await createUser({ role: "ADMIN" }));
+    const agent = await createUser({ role: "AGENT" });
+    expect((await issueAuthLinkAction(agent.id, "RESET")).link).toContain("/setup-password?token=");
+  });
+});
+
+describe("昇格のリンクの表示", () => {
+  it("リンクを返すときは refresh しない（絞り込み中に行が消えて、リンクを見失わないように）", async () => {
+    await loginAs(await createUser({ role: "ADMIN" }));
+    const requester = await createUser({ role: "REQUESTER" });
+    vi.mocked(refresh).mockClear();
+    const result = await changeUserRoleAction(requester.id, "AGENT", "");
+    expect(result.link).toContain("/setup-password?token=");
+    expect(refresh).not.toHaveBeenCalled();
+
+    const agent = await createUser({ role: "AGENT" });
+    await changeUserRoleAction(agent.id, "ADMIN", "");
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
