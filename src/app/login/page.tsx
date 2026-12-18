@@ -30,7 +30,7 @@ export default function LoginPage() {
 
 async function UserPicker() {
   await connection();
-  const users = await prisma.user.findMany({ orderBy: { id: "asc" } });
+  const users = await prisma.user.findMany({ where: { disabledAt: null }, orderBy: { id: "asc" } });
   const groups = [
     { title: "スタッフ画面に入る", users: users.filter((u) => u.role !== "REQUESTER") },
     { title: "ポータルに入る（利用者）", users: users.filter((u) => u.role === "REQUESTER") },

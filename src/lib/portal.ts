@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { CATEGORIES } from "@/lib/ticket-labels";
 
 // 利用者（ポータル）向けのチケット操作。
@@ -29,7 +30,7 @@ export async function listMyTickets() {
 
 export const getMyTicket = cache(async (id: number) => {
   const user = await requireUser();
-  return prisma.ticket.findFirst({
+  const ticket = await prisma.ticket.findFirst({
     where: { id, requesterId: user.id },
     select: {
       id: true,
@@ -49,11 +50,22 @@ export const getMyTicket = cache(async (id: number) => {
           body: true,
           meta: true,
           createdAt: true,
-          author: { select: { name: true, role: true } },
+          author: { select: { id: true, name: true } }, // id は発言者の判定にだけ使い、戻り値には含めない
         },
       },
     },
   });
+  if (!ticket) return null;
+  // 発言者の id（内部のユーザー ID）は利用者に返さず、「依頼者本人の発言か」だけを返す
+  // 依頼者の判定は、役割ではなく id の比較（役割が変わっても、過去の発言のラベルが変わらない）
+  return {
+    ...ticket,
+    events: ticket.events.map(({ author, ...event }) => ({
+      ...event,
+      author: author ? { name: author.name } : null,
+      fromRequester: author?.id === user.id,
+    })),
+  };
 });
 
 export async function createTicket(input: {
@@ -73,7 +85,7 @@ export async function createTicket(input: {
   if (!category) return fail("カテゴリを選んでください。");
 
   const staff = await prisma.user.findMany({
-    where: { role: { in: ["ADMIN", "AGENT"] }, id: { not: user.id } },
+    where: { ...ACTIVE_STAFF_WHERE, id: { not: user.id } },
     select: { id: true },
   });
 
@@ -116,12 +128,16 @@ export async function addCustomerReply(ticketId: number, rawBody: string): Promi
     });
     if (!ticket) return fail("チケットが見つかりません。");
 
+    // 担当者が停止・降格していたら、いないものとして扱う（その人に通知しても誰も見ない）
+    // （停止・降格の際に担当を付け替える PR-4 の後は、この判定は不要になる）
+    const assigneeId = await activeStaffId(tx, ticket.assigneeId);
+
     await tx.ticketEvent.create({ data: { ticketId, type: "REPLY", body, authorId: user.id } });
 
     // 解決済みのチケットに返信が来たら、対応を再開する
     let nextStatus = ticket.status;
     if (ticket.status === "RESOLVED") {
-      nextStatus = ticket.assigneeId === null ? "NEW" : "IN_PROGRESS";
+      nextStatus = assigneeId === null ? "NEW" : "IN_PROGRESS";
       await tx.ticketEvent.create({
         data: {
           ticketId,
@@ -142,10 +158,10 @@ export async function addCustomerReply(ticketId: number, rawBody: string): Promi
 
     // 担当者がいればその人に、いなければスタッフ全員に知らせる
     const recipients =
-      ticket.assigneeId !== null
-        ? [{ id: ticket.assigneeId }]
+      assigneeId !== null
+        ? [{ id: assigneeId }]
         : await tx.user.findMany({
-            where: { role: { in: ["ADMIN", "AGENT"] } },
+            where: ACTIVE_STAFF_WHERE,
             select: { id: true },
           });
     await tx.notification.createMany({

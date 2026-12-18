@@ -11,7 +11,7 @@ export async function loginAction(formData: FormData) {
   if (!Number.isInteger(userId)) redirect("/login");
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: userId, disabledAt: null },
     select: { id: true, role: true },
   });
   if (!user) redirect("/login");

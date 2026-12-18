@@ -59,7 +59,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 ### 認証と認可
 
 - セッションは cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"` を入れる簡易方式（`src/lib/session.ts`）。署名があるので userId を書き換えてもなりすませない。再 seed するとユーザー ID が変わるので、古い cookie は無効になって `/login` に戻される（正しい挙動）。
-- `src/lib/auth.ts` の `requireStaff()` / `requireUser()` で認可する。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
+- `src/lib/auth.ts` の `requireStaff()` / `requireUser()`（管理者だけの操作は `requireAdmin()`）で認可する。停止したユーザー（`users.disabled_at`）は `getCurrentUser()` が null を返すので、cookie が有効でも締め出される。担当者の候補・担当にできる人・通知の宛先は、`lib/staff.ts` の `ACTIVE_STAFF_WHERE`（停止していないスタッフ）で絞る。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
 - Server Action（`src/app/actions/`）は引数を信用せず、形（id の範囲・enum の値・文字数）を検証してから `lib/` に渡す。
 - Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）だけは `lib/session.ts` と `prisma` を使う。
 

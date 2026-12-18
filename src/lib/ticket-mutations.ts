@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/ticket-labels";
 
 // スタッフ画面からのチケット更新。どの関数も先頭で requireStaff() を呼ぶ
@@ -32,6 +33,12 @@ export async function addMessage(
   });
   if (!ticket) return fail("チケットが見つかりません。");
 
+  // 担当者が停止・降格していたら、内部メモを知らせない（その人は見られない）
+  const notifyAssigneeId =
+    kind === "NOTE" && ticket.assigneeId !== null && ticket.assigneeId !== user.id
+      ? await activeStaffId(prisma, ticket.assigneeId)
+      : null;
+
   const operations: Prisma.PrismaPromise<unknown>[] = [
     prisma.ticketEvent.create({
       data: { ticketId, type: kind, body, authorId: user.id },
@@ -50,11 +57,11 @@ export async function addMessage(
         },
       }),
     );
-  } else if (ticket.assigneeId !== null && ticket.assigneeId !== user.id) {
+  } else if (notifyAssigneeId !== null) {
     operations.push(
       prisma.notification.create({
         data: {
-          userId: ticket.assigneeId,
+          userId: notifyAssigneeId,
           ticketId,
           message: `${user.name}さんが #${ticketId} に内部メモを追加しました`,
         },
@@ -125,14 +132,14 @@ export async function changeTicket(
       return { ok: true };
     }
 
-    // assignee: 担当にできるのはスタッフ（管理者・担当者）だけ
+    // assignee: 担当にできるのは、停止していないスタッフ（管理者・担当者）だけ
     let nextId: number | null = null;
     let nextName: string | null = null;
     if (value !== "none") {
       const id = Number(value);
       const staff = Number.isInteger(id)
         ? await tx.user.findFirst({
-            where: { id, role: { in: ["ADMIN", "AGENT"] } },
+            where: { id, ...ACTIVE_STAFF_WHERE },
             select: { id: true, name: true },
           })
         : null;
