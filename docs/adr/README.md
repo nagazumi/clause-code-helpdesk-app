@@ -49,3 +49,4 @@
 | [0004](0004-user-disabled-at.md) | ユーザーの停止は `disabledAt` 列で表し、`getCurrentUser()` で即時に締め出す | 承認済み |
 | [0005](0005-user-admin-concurrency.md) | ユーザー管理の同時操作は advisory lock で直列化し、昇格は PR-5a まで拒否する | 承認済み |
 | [0006](0006-password-auth-db-session.md) | 認証は自前のパスワード認証＋DB セッションにする | 承認済み |
+| [0007](0007-invite-reset-links.md) | パスワードの設定は、管理者が発行する1回限りのリンク（`?token=`）で行う | 承認済み |

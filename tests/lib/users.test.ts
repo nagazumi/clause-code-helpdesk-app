@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { issueAuthToken } from "@/lib/auth-tokens";
+import { authenticate } from "@/lib/login";
+import { hashPassword } from "@/lib/password";
+import { findSetupToken } from "@/lib/password-setup";
 import { prisma } from "@/lib/prisma";
 import {
   changeUserRole,
   changeUserRoleAs,
+  issueAuthLink,
   createUser as createUserAdmin,
   listUsers,
   setUserDisabled,
@@ -28,6 +33,7 @@ describe("認可", () => {
       () => updateUser(target.id, { name: "b", email: "b@example.com" }),
       () => changeUserRole(target.id, "ADMIN"),
       () => setUserDisabled(target.id, true),
+      () => issueAuthLink(target.id, "RESET"),
     ];
     await loginAs(await createUser({ role: "AGENT" }));
     for (const call of calls) await expectRedirect(call(), "/admin");
@@ -93,11 +99,34 @@ describe("役割変更", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: agent.id } })).role).toBe("ADMIN");
   });
 
-  it("利用者のスタッフへの昇格は、パスワード認証が入るまで拒否する", async () => {
+  it("利用者→スタッフの昇格：パスワードを無効化し、全セッションを消し、招待リンクを返す", async () => {
     await asAdmin();
     const requester = await createUser({ role: "REQUESTER" });
-    expect((await changeUserRole(requester.id, "AGENT")).ok).toBe(false);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: requester.id } })).role).toBe("REQUESTER");
+    await prisma.user.update({ where: { id: requester.id }, data: { passwordHash: await hashPassword("the-old-password") } });
+    await prisma.session.create({ data: { tokenHash: "x".repeat(64), userId: requester.id, expiresAt: new Date(Date.now() + 1e6) } });
+    const stale = await issueAuthToken(prisma, requester.id, "RESET");
+
+    const result = await changeUserRole(requester.id, "AGENT");
+    expect(result).toMatchObject({ ok: true, link: expect.stringMatching(/^http:\/\/localhost:3000\/setup-password\?token=[A-Za-z0-9_-]{43}$/) });
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: requester.id } });
+    expect(after.role).toBe("AGENT");
+    expect(after.passwordHash).toBeNull();
+    expect(await prisma.session.count({ where: { userId: requester.id } })).toBe(0);
+    expect((await authenticate(requester.email, "the-old-password", {})).ok).toBe(false);
+    // 古いリンクは使えず、新しい招待だけが残る
+    expect(await findSetupToken(stale)).toBeNull();
+    const link = (result as { link: string }).link;
+    expect(await findSetupToken(new URL(link).searchParams.get("token")!)).toMatchObject({ purpose: "INVITE" });
+    expect(await prisma.authToken.count({ where: { userId: requester.id } })).toBe(1);
+  });
+
+  it("スタッフ同士の役割変更では、パスワードもセッションも変えない", async () => {
+    await asAdmin();
+    const agent = await createUser({ role: "AGENT" });
+    await prisma.user.update({ where: { id: agent.id }, data: { passwordHash: "keep" } });
+    const result = await changeUserRole(agent.id, "ADMIN");
+    expect(result).toEqual({ ok: true });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: agent.id } })).passwordHash).toBe("keep");
   });
 
   it("不正な ID・役割は拒否する", async () => {
@@ -264,5 +293,84 @@ describe("付け替え先の候補", () => {
     await createUser({ role: "REQUESTER" });
     const { listAssignableStaff } = await import("@/lib/users");
     expect((await listAssignableStaff()).map((s) => s.name).sort()).toEqual(["有効", expect.any(String)].sort());
+  });
+});
+
+describe("リンクの発行（issueAuthLink）", () => {
+  it("招待・リセットのリンクを返し、新しく発行すると古いリンクは使えなくなる", async () => {
+    await asAdmin();
+    const user = await createUser({ role: "AGENT" });
+    const first = await issueAuthLink(user.id, "INVITE");
+    expect(first).toMatchObject({ ok: true, link: expect.stringContaining("/setup-password?token=") });
+    const firstToken = new URL((first as { link: string }).link).searchParams.get("token")!;
+    const second = await issueAuthLink(user.id, "RESET");
+    const secondToken = new URL((second as { link: string }).link).searchParams.get("token")!;
+    expect(await findSetupToken(firstToken)).toBeNull();
+    expect(await findSetupToken(secondToken)).toMatchObject({ purpose: "RESET" });
+  });
+
+  it("存在しない・停止中のユーザーには発行しない", async () => {
+    await asAdmin();
+    expect((await issueAuthLink(99999, "INVITE")).ok).toBe(false);
+    const disabled = await createUser({ role: "AGENT", disabled: true });
+    expect((await issueAuthLink(disabled.id, "INVITE")).ok).toBe(false);
+    expect(await prisma.authToken.count()).toBe(0);
+  });
+
+  it("不正な purpose は拒否する", async () => {
+    await asAdmin();
+    const user = await createUser({ role: "AGENT" });
+    expect((await issueAuthLink(user.id, "ADMIN" as never)).ok).toBe(false);
+  });
+
+  it("停止するとそのユーザーのリンクは消え、役割を変えても古いリンクは使えない", async () => {
+    await asAdmin();
+    const agent = await createUser({ role: "AGENT" });
+    const token = await issueAuthToken(prisma, agent.id, "RESET");
+    expect(await setUserDisabled(agent.id, true, null)).toEqual({ ok: true });
+    expect(await prisma.authToken.count({ where: { userId: agent.id } })).toBe(0);
+    expect(await findSetupToken(token)).toBeNull();
+
+    const other = await createUser({ role: "AGENT" });
+    const t2 = await issueAuthToken(prisma, other.id, "RESET");
+    expect(await changeUserRole(other.id, "ADMIN")).toEqual({ ok: true });
+    expect(await findSetupToken(t2)).toBeNull();
+  });
+});
+
+describe("APP_ORIGIN が使えない本番", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("リンクを発行せず、昇格もしない（誤ったリンクを配らない）", async () => {
+    await asAdmin();
+    const agent = await createUser({ role: "AGENT" });
+    const requester = await createUser({ role: "REQUESTER" });
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_ORIGIN", "");
+    expect((await issueAuthLink(agent.id, "INVITE")).ok).toBe(false);
+    expect((await changeUserRole(requester.id, "AGENT")).ok).toBe(false);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: requester.id } })).role).toBe("REQUESTER");
+    expect(await prisma.authToken.count()).toBe(0);
+  });
+});
+
+describe("レビュー指摘への対応", () => {
+  it("停止中の利用者は昇格できない（使えないリンクを返さない）", async () => {
+    await asAdmin();
+    const disabled = await createUser({ role: "REQUESTER", disabled: true });
+    expect((await changeUserRole(disabled.id, "AGENT")).ok).toBe(false);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: disabled.id } })).role).toBe("REQUESTER");
+    expect(await prisma.authToken.count()).toBe(0);
+  });
+
+  it("新しく発行すると、使用済み・期限切れのリンクの行も掃除される", async () => {
+    const user = await createUser({ role: "AGENT" });
+    const other = await createUser({ role: "AGENT" });
+    const old = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    await issueAuthToken(prisma, other.id, "INVITE", old); // 他のユーザーの期限切れ
+    await prisma.authToken.updateMany({ where: { userId: user.id }, data: { usedAt: old } });
+    await prisma.authToken.create({ data: { tokenHash: "u".repeat(64), userId: user.id, purpose: "INVITE", expiresAt: new Date(Date.now() + 1e6), usedAt: old } });
+    await issueAuthToken(prisma, user.id, "RESET");
+    expect(await prisma.authToken.count()).toBe(1);
   });
 });

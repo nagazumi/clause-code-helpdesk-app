@@ -41,6 +41,8 @@ npm run dev                    # http://localhost:3000
 | 小林 | 管理者 | `/admin` |
 | 山本 美咲、株式会社ミナト、佐藤 健 | 利用者 | `/portal` |
 
+新しいユーザーのパスワードは、管理者が `/admin/users` で「招待リンクを発行」して本人に渡す（リンクは1回だけ使える）。最初の管理者は `npm run admin:create -- --email boss@example.com --name 管理者` で作る（招待リンクが表示される）。リンクの先頭は環境変数 `APP_ORIGIN`（開発は未設定で `http://localhost:3000`）。
+
 `npm run db:seed` は全データを消して作り直す。実行するとユーザー ID も変わるので、ブラウザに残った古いログイン状態は無効になる（`/login` から入り直す）。
 
 ## コマンド
@@ -59,6 +61,7 @@ npm run dev                    # http://localhost:3000
 | `npm run db:seed` | 初期データの投入（全データを作り直す） |
 | `npm run db:reset` | DB を作り直す |
 | `npm run db:studio` | Prisma Studio でデータを見る |
+| `npm run admin:create -- --email … --name …` | 最初の管理者を作り、招待リンクを表示する |
 
 ## ディレクトリ
 
@@ -66,6 +69,8 @@ npm run dev                    # http://localhost:3000
 src/app/admin/     スタッフ画面（一覧・詳細・FAQ 管理）
 src/app/portal/    ポータル（FAQ・問い合わせ・自分のチケット）
 src/app/login/     ログイン（メール＋パスワード）
+src/app/setup-password/  招待・リセットのリンクからパスワードを設定
+src/app/account/   パスワードの変更
 src/app/actions/   Server Action（入力を検証して lib を呼ぶ）
 src/lib/           データ層と認証（Prisma を使うのはここだけ）
 src/components/    共通部品（shadcn/ui は components/ui）

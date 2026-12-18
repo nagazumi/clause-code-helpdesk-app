@@ -1,6 +1,8 @@
 import "server-only";
-import type { Prisma, Role } from "@/generated/prisma/client";
+import type { AuthTokenPurpose, Prisma, Role } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
+import { appOrigin } from "@/lib/app-origin";
+import { issueAuthToken, setupUrl } from "@/lib/auth-tokens";
 import { normalizeEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { escapeLike } from "@/lib/search";
@@ -17,8 +19,21 @@ export const MAX_NAME = 100;
 const MAX_EMAIL = 254;
 const LIST_LIMIT = 100;
 const ROLES: readonly Role[] = ["ADMIN", "AGENT", "REQUESTER"];
+const PURPOSES: readonly AuthTokenPurpose[] = ["INVITE", "RESET"];
+const ORIGIN_ERROR = "APP_ORIGIN が設定されていないため、リンクを発行できません。";
 
-export type UserResult = { ok: true } | { ok: false; error: string };
+/** リンクの先頭が組み立てられるか。本番で APP_ORIGIN が無いとき、発行の途中で落ちないよう先に確かめる */
+function originProblem(): string | null {
+  try {
+    appOrigin();
+    return null;
+  } catch {
+    return ORIGIN_ERROR;
+  }
+}
+
+/** link は、招待・リセットのリンクを発行したときだけ付く（発行直後に1回だけ表示する） */
+export type UserResult = { ok: true; link?: string } | { ok: false; error: string };
 const fail = (error: string): UserResult => ({ ok: false, error });
 
 /** 付け替え先。undefined = 指定なし、null = 未割り当て、number = そのスタッフ */
@@ -122,8 +137,12 @@ export function changeUserRoleAs(actorId: number, id: number, role: Role, reassi
     const target = await tx.user.findUnique({ where: { id } });
     if (!target) return fail("ユーザーが見つかりません。");
     if (target.role === role) return { ok: true };
-    // 失効手段（パスワード・サーバー側セッション）が入るまでは、昇格すると既存の cookie が新しい権限を得てしまう
-    if (target.role === "REQUESTER") return fail("利用者をスタッフにする操作は、パスワード認証の導入後に対応します。スタッフはユーザー追加で作成してください。");
+    const promoting = target.role === "REQUESTER";
+    if (promoting) {
+      if (target.disabledAt !== null) return fail("停止中のユーザーは昇格できません。先に再開してください。");
+      const problem = originProblem();
+      if (problem) return fail(problem);
+    }
 
     if (target.role === "ADMIN" && target.disabledAt === null && role !== "ADMIN") {
       const others = await countActiveAdmins(tx, target.id);
@@ -134,8 +153,30 @@ export function changeUserRoleAs(actorId: number, id: number, role: Role, reassi
       if (reassigned) return reassigned;
       await purgeStaffNotifications(tx, target.id);
     }
-    await tx.user.update({ where: { id }, data: { role } });
-    return { ok: true };
+    // 役割が変わったら、発行済みのリンクは使えなくする
+    await tx.authToken.deleteMany({ where: { userId: id } });
+    if (!promoting) {
+      await tx.user.update({ where: { id }, data: { role } });
+      return { ok: true };
+    }
+    // 利用者→スタッフ：以前のパスワードとセッションで、新しい権限を使わせない（乗っ取り対策、ADR-0007）。
+    // 招待リンクでパスワードを設定し直すまで、ログインできない
+    await tx.user.update({ where: { id }, data: { role, passwordHash: null } });
+    await tx.session.deleteMany({ where: { userId: id } });
+    return { ok: true, link: setupUrl(await issueAuthToken(tx, id, "INVITE")) };
+  });
+}
+
+/** 招待・リセットのリンクを発行する（管理者だけ）。古い未使用のリンクは使えなくなる */
+export async function issueAuthLink(id: number, purpose: AuthTokenPurpose): Promise<UserResult> {
+  const admin = await requireAdmin();
+  if (!PURPOSES.includes(purpose)) return fail("リンクの種類が正しくありません。");
+  const problem = originProblem();
+  if (problem) return fail(problem);
+  return withAdminLock(admin.id, async (tx) => {
+    const target = await tx.user.findFirst({ where: { id, disabledAt: null }, select: { id: true } });
+    if (!target) return fail("ユーザーが見つからないか、停止中です。");
+    return { ok: true, link: setupUrl(await issueAuthToken(tx, id, purpose)) };
   });
 }
 
@@ -160,6 +201,7 @@ export function setUserDisabledAs(actorId: number, id: number, disabled: boolean
     await tx.user.update({ where: { id }, data: { disabledAt: new Date() } });
     // 停止したら、ログイン中のセッションも全て消す（次のリクエストから入れない）
     await tx.session.deleteMany({ where: { userId: id } });
+    await tx.authToken.deleteMany({ where: { userId: id } });
     return { ok: true };
   });
 }

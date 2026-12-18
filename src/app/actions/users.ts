@@ -1,8 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import type { Role } from "@/generated/prisma/client";
-import { changeUserRole, createUser, setUserDisabled, updateUser, type ReassignTo } from "@/lib/users";
+import type { AuthTokenPurpose, Role } from "@/generated/prisma/client";
+import { changeUserRole, createUser, issueAuthLink, setUserDisabled, updateUser, type ReassignTo } from "@/lib/users";
 
 export type UserFormState = {
   ok?: boolean;
@@ -10,7 +10,8 @@ export type UserFormState = {
   /** 入力内容。エラー時にフォームへ戻して、書いた内容を失わせない */
   values?: { name: string; email: string; role: string };
 };
-export type UserActionResult = { error?: string };
+/** link は、招待・リセットのリンクを発行したとき（昇格を含む）だけ付く */
+export type UserActionResult = { error?: string; link?: string };
 
 const ROLES: readonly Role[] = ["ADMIN", "AGENT", "REQUESTER"];
 const text = (value: FormDataEntryValue | null) => (typeof value === "string" ? value : "");
@@ -51,8 +52,20 @@ export async function changeUserRoleAction(id: number, role: string, reassign: s
   if (!validId(id) || !next || !to) return { error: "入力が正しくありません。" };
   const result = await changeUserRole(id, next, to.value);
   if (!result.ok) return { error: result.error };
-  refresh();
-  return {};
+  // リンクを返すとき（昇格）は、ここで再描画しない。絞り込み中だと行が消えて、リンクが見えなくなる。
+  // 画面側が、リンクを閉じるときに更新する
+  if (!result.link) refresh();
+  return { link: result.link };
+}
+
+const PURPOSES: readonly AuthTokenPurpose[] = ["INVITE", "RESET"];
+
+export async function issueAuthLinkAction(id: number, purpose: string): Promise<UserActionResult> {
+  const kind = PURPOSES.find((p) => p === purpose);
+  if (!validId(id) || !kind) return { error: "入力が正しくありません。" };
+  const result = await issueAuthLink(id, kind);
+  if (!result.ok) return { error: result.error };
+  return { link: result.link };
 }
 
 export async function setUserDisabledAction(id: number, disabled: boolean, reassign: string): Promise<UserActionResult> {
