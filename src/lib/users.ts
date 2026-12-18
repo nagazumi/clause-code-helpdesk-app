@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma, Role } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
+import { normalizeEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { escapeLike } from "@/lib/search";
 import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
@@ -24,11 +25,6 @@ const fail = (error: string): UserResult => ({ ok: false, error });
 export type ReassignTo = number | null | undefined;
 
 export type UserFilter = { q?: string; role?: Role; status?: "active" | "disabled" };
-
-/** メールの保存形式（前後の空白を除き小文字）。保存前に必ず通す */
-export function normalizeEmail(raw: string): string {
-  return raw.trim().toLowerCase();
-}
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -162,6 +158,8 @@ export function setUserDisabledAs(actorId: number, id: number, disabled: boolean
       await purgeStaffNotifications(tx, target.id);
     }
     await tx.user.update({ where: { id }, data: { disabledAt: new Date() } });
+    // 停止したら、ログイン中のセッションも全て消す（次のリクエストから入れない）
+    await tx.session.deleteMany({ where: { userId: id } });
     return { ok: true };
   });
 }

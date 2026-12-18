@@ -30,13 +30,13 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 テストは Vitest 5（Node 24.15 以上が必要）。`tests/` に置き、DB を使うテストは開発用 DB と同じコンテナ内の別 DB `helpdesk_test` を使う。接続先は `.env.test` の `TEST_DATABASE_URL`（`DATABASE_URL` は使わない）で、DB 名が `_test` で終わらないと `tests/support/db-guard.ts` が実行を止める。各テストの前に全テーブルを空にする（`_prisma_migrations` を除く）。画面の確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認も併用する。
 
-`.env.local`（gitignore 済み）に `DATABASE_URL` と `SESSION_SECRET`（32 文字以上）が要る。ひな形は `.env.example`。
+`.env.local`（gitignore 済み）に `DATABASE_URL` と `SESSION_SECRET`（32 文字以上。ログイン失敗の回数を数えるキーの HMAC に使う）が要る。ひな形は `.env.example`。seed の開発用ユーザーは全員同じパスワード（README 参照）。
 
 ## 画面
 
 | パス | 内容 | 入れる人 |
 |---|---|---|
-| `/login` | ユーザーを選ぶだけの簡易ログイン（パスワードなし） | 誰でも |
+| `/login` | メールアドレスとパスワードでログイン（ADR-0006） | 誰でも |
 | `/admin`、`/admin/tickets/[id]` | 3ペインのチケット管理。絞り込みは `?view=&status=&q=` | スタッフ（ADMIN / AGENT） |
 | `/admin/faqs` | FAQ の追加・編集・公開切替・削除 | スタッフ |
 | `/admin/users` | ユーザーの追加・編集・役割変更・停止/再開。`?q=&role=&status=` | 管理者（ADMIN）のみ |
@@ -59,10 +59,11 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 ### 認証と認可
 
-- セッションは cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"` を入れる簡易方式（`src/lib/session.ts`）。署名があるので userId を書き換えてもなりすませない。再 seed するとユーザー ID が変わるので、古い cookie は無効になって `/login` に戻される（正しい挙動）。
+- セッションはサーバー側（`sessions` テーブル）に持つ（`src/lib/session.ts`、ADR-0006）。cookie（本番は `__Host-helpdesk_session`）にはランダムなトークンだけを入れ、DB には SHA-256 だけを保存する。期限は DB の `expires_at`（7日）で判定し、ログアウト・停止で行を消すと即座に無効になる。ログイン時は前の cookie のセッションを消して新しいトークンを発行する。描画中に cookie を書き換えない。再 seed してもユーザーのセッションは消える（`/login` から入り直す）。
+- ログインは `lib/login.ts` の `authenticate()`（メール正規化は `lib/email.ts`、ハッシュは `lib/password.ts` の scrypt）。失敗の理由は区別せず、必ず scrypt の照合を1回行う（応答時間でアカウントの有無を分からせない）。失敗は `login_throttles` に HMAC のキーで数え、段階的な待ち時間にする。IP は `TRUSTED_PROXY=1` のときだけ使う。scrypt のコストは `PASSWORD_SCRYPT_N`（テストは 1024）。
 - `src/lib/auth.ts` の `requireStaff()` / `requireUser()`（管理者だけの操作は `requireAdmin()`）で認可する。停止したユーザー（`users.disabled_at`）は `getCurrentUser()` が null を返すので、cookie が有効でも締め出される。担当者の候補・担当にできる人・通知の宛先は、`lib/staff.ts` の `ACTIVE_STAFF_WHERE`（停止していないスタッフ）で絞る。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
 - Server Action（`src/app/actions/`）は引数を信用せず、形（id の範囲・enum の値・文字数）を検証してから `lib/` に渡す。
-- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`users.ts` → `lib/users.ts`（管理者）、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）だけは `lib/session.ts` と `prisma` を使う。
+- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`users.ts` → `lib/users.ts`（管理者）、`notifications.ts` → `lib/notifications.ts`。`auth.ts`（ログイン・ログアウト）→ `lib/login.ts`（`authenticate()`。メール正規化 `lib/email.ts`、scrypt `lib/password.ts`、IP の選択 `lib/client-ip.ts`）と `lib/session.ts`。
 
 ### 内部情報を利用者に見せない（最重要）
 

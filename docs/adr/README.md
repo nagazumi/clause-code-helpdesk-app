@@ -48,4 +48,4 @@
 | [0003](0003-mechanical-completion-checks.md) | ADR の記載漏れと完了判定の未実装を、共通スクリプトで機械的に検知する | 承認済み |
 | [0004](0004-user-disabled-at.md) | ユーザーの停止は `disabledAt` 列で表し、`getCurrentUser()` で即時に締め出す | 承認済み |
 | [0005](0005-user-admin-concurrency.md) | ユーザー管理の同時操作は advisory lock で直列化し、昇格は PR-5a まで拒否する | 承認済み |
-| [0006](0006-password-auth-db-session.md) | 認証は自前のパスワード認証＋DB セッションにする | 提案中 |
+| [0006](0006-password-auth-db-session.md) | 認証は自前のパスワード認証＋DB セッションにする | 承認済み |
