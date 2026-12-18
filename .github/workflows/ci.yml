@@ -23,6 +23,21 @@ jobs:
       # ビルドは DB に接続しないが、環境変数の存在は要る。値はダミーで、秘密情報ではない
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
       SESSION_SECRET: ci-only-dummy-secret-ci-only-dummy-secret
+    # テスト用の PostgreSQL。DB 名は _test で終わらせる（tests/support/db-guard.ts が検査する）
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: helpdesk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d helpdesk_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -47,4 +62,19 @@ jobs:
       - name: Build
         run: npm run build
 
-      # TODO: テスト基盤を導入したら、ここに `npm test` を足す（CLAUDE.md の TDD ルールを参照）
+      # ジョブ全体の DATABASE_URL（ビルド用のダミー）とは別に、テスト専用の変数で DB を渡す
+      # テストと同時にカバレッジを測る（src/lib が対象）。基準値はまだ設けず、数字の記録だけ行う
+      - name: Test
+        run: npm run test:coverage
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/helpdesk_test
+
+      # テストが失敗した回でも、原因調査に使えるよう残す
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
