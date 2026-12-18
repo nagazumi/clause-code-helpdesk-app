@@ -47,3 +47,4 @@
 | [0002](0002-autonomy-boundaries.md) | 自走の範囲（外に出る操作・完了の基準・止まる条件）を決める | 承認済み |
 | [0003](0003-mechanical-completion-checks.md) | ADR の記載漏れと完了判定の未実装を、共通スクリプトで機械的に検知する | 承認済み |
 | [0004](0004-user-disabled-at.md) | ユーザーの停止は `disabledAt` 列で表し、`getCurrentUser()` で即時に締め出す | 承認済み |
+| [0006](0006-password-auth-db-session.md) | 認証は自前のパスワード認証＋DB セッションにする | 提案中 |
