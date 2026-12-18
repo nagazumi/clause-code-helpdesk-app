@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // テスト用の DB は専用の変数 TEST_DATABASE_URL で渡す。DATABASE_URL は使わない
 // （CI のダミー値や .env.local の開発用 DB と取り違えないため）。
 // dotenv は既にある環境変数を上書きしないので、CI が渡した値が優先される。
-config({ path: ".env.test", quiet: true });
+config({ path: path.resolve(import.meta.dirname, ".env.test"), quiet: true });
 
 export default defineConfig({
   resolve: {
@@ -15,7 +15,7 @@ export default defineConfig({
       {
         // server-only は import しただけで例外を投げる。テストでは空のモジュールに差し替える
         find: /^server-only$/,
-        replacement: path.resolve("node_modules/server-only/empty.js"),
+        replacement: path.resolve(import.meta.dirname, "node_modules/server-only/empty.js"),
       },
     ],
   },

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { Client } from "pg";
 import { assertTestDatabaseUrl } from "./support/db-guard";
 
@@ -26,6 +27,8 @@ export async function setup() {
   // DATABASE_URL を明示して渡すので、開発用の DB には向かわない。
   execFileSync("npx", ["prisma", "migrate", "deploy"], {
     env: { ...process.env, DATABASE_URL: url },
+    // どのディレクトリから vitest を起動しても、リポジトリ直下の prisma/ と prisma.config.ts を使う
+    cwd: path.resolve(import.meta.dirname, ".."),
     stdio: "inherit",
   });
 }

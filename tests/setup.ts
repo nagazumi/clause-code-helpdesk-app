@@ -38,8 +38,12 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await client.end();
-  // lib/prisma.ts が globalThis に保持しているクライアントを閉じる（残すとプロセスが終わらない）
-  const cached = (globalThis as { prisma?: { $disconnect(): Promise<void> } }).prisma;
-  await cached?.$disconnect();
+  try {
+    await client.end();
+  } finally {
+    // lib/prisma.ts が globalThis に保持しているクライアントを閉じる（残すとプロセスが終わらない）。
+    // beforeAll の接続に失敗したときも、元のエラーを隠さず、ここは必ず通す
+    const cached = (globalThis as { prisma?: { $disconnect(): Promise<void> } }).prisma;
+    await cached?.$disconnect();
+  }
 });

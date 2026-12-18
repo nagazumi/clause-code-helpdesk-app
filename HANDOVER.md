@@ -66,7 +66,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。環境の判定は無い | 本番 DB に対しては絶対に実行されないようにする（環境を見て拒否するガード、または開発専用に分離）。本番の初期データ（管理者・FAQ）を入れる別手順 |
 | マイグレーション | `prisma migrate dev` で作成。`init` の1本のみ | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
-| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）は導入済みで、CI でも `npm test` を実行する。ただしテストは基盤の確認用だけで、第3章の決まりのテストはまだ無い | 不変条件のテストを書く（第6章。`PLAN.md` の PR-2） |
+| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）は導入済みで、CI でも `npm run test:coverage`（テストとカバレッジ）を実行する。ただしテストは基盤の確認用だけで、第3章の決まりのテストはまだ無い | 不変条件のテストを書く（第6章。`PLAN.md` の PR-2） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
 
 ## 5. 公開後でもよい改善
@@ -88,7 +88,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 1. **テスト基盤を入れる（導入済み）。** Vitest と `npm test`。DB を使うテストは別 DB `helpdesk_test` で動き、DB 名が `_test` で終わらないと実行を止める。
 2. **不変条件をテストにする。** 第3章の決まりのうち、これまで curl と grep で人が確かめていたものを、自動テストにする。例：`lib/portal.ts` の戻り値に `NOTE` や優先度・期限が含まれないこと、他人のチケットが見えないこと、利用者が `lib/tickets.ts` を呼ぶと弾かれること、`parseFilter` / `parseTicketId` の不正値の扱い。
-3. **CI にテストを足す（導入済み）。** 同じジョブ（`lint / typecheck / build`）の最後で `npm test` を実行する。`main` のブランチ保護の必須チェック名は変えていない。別のジョブにする場合は、そのチェック名もブランチ保護に加える。
+3. **CI にテストを足す（導入済み）。** 同じジョブ（`lint / typecheck / build`）の最後で `npm run test:coverage` を実行する。`main` のブランチ保護の必須チェック名は変えていない。別のジョブにする場合は、そのチェック名もブランチ保護に加える。
 4. **認証を置き換える。** 第4章の最大の問題。テストを先に書いてから、`requireUser()` / `requireStaff()` の振る舞いを保ったまま内部を入れ替える。
 5. **配備先と DB を決め、デプロイを自動化する。** マイグレーションは `prisma migrate deploy`、seed は本番で実行されないようにする。
 6. **限定公開し、第5章の改善を進める。**
