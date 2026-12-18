@@ -194,15 +194,3 @@ describe("発言者のラベル（依頼者かどうか）", () => {
     expect(detail!.events.map((e) => Object.keys(e.author!))).toEqual([["name"], ["name"]]);
   });
 });
-
-describe("簡易ログイン（loginAction）", () => {
-  it("停止中のユーザーは、選んでもログインできない", async () => {
-    const { loginAction } = await import("@/app/actions/auth");
-    const stopped = await createUser({ role: "AGENT", disabled: true });
-    const form = new FormData();
-    form.set("userId", String(stopped.id));
-
-    await expectRedirect(loginAction(form), "/login");
-    expect(await getCurrentUser()).toBeNull();
-  });
-});

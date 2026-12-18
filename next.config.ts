@@ -8,6 +8,19 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", destination: "/portal", permanent: false }];
   },
+  // 他のサイトの iframe に埋め込めないようにする（クリックジャッキング対策）
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

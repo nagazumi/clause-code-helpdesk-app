@@ -36,6 +36,8 @@ export default defineConfig({
     env: {
       // アプリのコードは DATABASE_URL を読む。テストではテスト用 DB を指すようにする
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
+      // scrypt のコストはテストでは最小にする（本番値の検証は tests/lib/password.test.ts の1本だけ）
+      PASSWORD_SCRYPT_N: "1024",
       SESSION_SECRET: "test-only-session-secret-test-only-session-secret",
     },
   },

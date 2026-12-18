@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { hashPassword } from "../src/lib/password";
 import { assertSeedAllowed } from "./seed-guard";
 
 config({ path: ".env.local" });
@@ -14,8 +15,14 @@ const prisma = new PrismaClient({
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
+/** 開発用ユーザー共通のパスワード（README に記載）。本番では使わない */
+export const DEV_PASSWORD = "helpdesk-dev-password";
+
 async function main() {
+  const passwordHash = await hashPassword(DEV_PASSWORD);
   // 何度実行しても同じ状態になるよう、いったん全削除してから作り直す（POC 用）
+  await prisma.session.deleteMany();
+  await prisma.loginThrottle.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.ticketEvent.deleteMany();
   await prisma.ticket.deleteMany();
@@ -24,16 +31,16 @@ async function main() {
 
   // --- ユーザー（簡易ログインで切り替える対象） ---
   const [tanaka, nakamura, kobayashi, yamamoto, minato, sato] = await Promise.all([
-    prisma.user.create({ data: { name: "田中", email: "tanaka@example.com", role: "AGENT" } }),
-    prisma.user.create({ data: { name: "中村", email: "nakamura@example.com", role: "AGENT" } }),
-    prisma.user.create({ data: { name: "小林", email: "kobayashi@example.com", role: "ADMIN" } }),
-    prisma.user.create({ data: { name: "山本 美咲", email: "yamamoto@example.com", role: "REQUESTER" } }),
-    prisma.user.create({ data: { name: "株式会社ミナト", email: "minato@example.com", role: "REQUESTER" } }),
-    prisma.user.create({ data: { name: "佐藤 健", email: "sato@example.com", role: "REQUESTER" } }),
+    prisma.user.create({ data: { name: "田中", email: "tanaka@example.com", role: "AGENT", passwordHash } }),
+    prisma.user.create({ data: { name: "中村", email: "nakamura@example.com", role: "AGENT", passwordHash } }),
+    prisma.user.create({ data: { name: "小林", email: "kobayashi@example.com", role: "ADMIN", passwordHash } }),
+    prisma.user.create({ data: { name: "山本 美咲", email: "yamamoto@example.com", role: "REQUESTER", passwordHash } }),
+    prisma.user.create({ data: { name: "株式会社ミナト", email: "minato@example.com", role: "REQUESTER", passwordHash } }),
+    prisma.user.create({ data: { name: "佐藤 健", email: "sato@example.com", role: "REQUESTER", passwordHash } }),
   ]);
-  // 停止中のスタッフ（ログイン一覧・担当者の候補・通知の宛先に出ないことの確認用）
+  // 停止中のスタッフ（ログイン・担当者の候補・通知の宛先に出ないことの確認用）
   await prisma.user.create({
-    data: { name: "高橋（停止中）", email: "takahashi@example.com", role: "AGENT", disabledAt: new Date() },
+    data: { name: "高橋（停止中）", email: "takahashi@example.com", role: "AGENT", passwordHash, disabledAt: new Date() },
   });
 
   // --- チケット（案Aのモックと同じ内容） ---

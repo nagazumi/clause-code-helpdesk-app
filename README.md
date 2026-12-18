@@ -33,7 +33,7 @@ npm run db:seed                # 初期データを投入
 npm run dev                    # http://localhost:3000
 ```
 
-`http://localhost:3000/login` でユーザーを選んでログインする（開発用の簡易ログインで、パスワードは不要）。
+`http://localhost:3000/login` で、メールアドレスとパスワードを入力してログインする。seed の開発用ユーザー（`tanaka@example.com`、`kobayashi@example.com`（管理者）、`yamamoto@example.com`（利用者）など）は、全員同じパスワード `helpdesk-dev-password`（開発用。本番では使わない）。
 
 | ユーザー | 役割 | 入れる画面 |
 |---|---|---|
@@ -65,7 +65,7 @@ npm run dev                    # http://localhost:3000
 ```
 src/app/admin/     スタッフ画面（一覧・詳細・FAQ 管理）
 src/app/portal/    ポータル（FAQ・問い合わせ・自分のチケット）
-src/app/login/     簡易ログイン
+src/app/login/     ログイン（メール＋パスワード）
 src/app/actions/   Server Action（入力を検証して lib を呼ぶ）
 src/lib/           データ層と認証（Prisma を使うのはここだけ）
 src/components/    共通部品（shadcn/ui は components/ui）

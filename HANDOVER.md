@@ -4,7 +4,7 @@
 
 この文書は、実際の状態とずれると害になる。更新の責任者・タイミング・棚卸しのルールは、`CLAUDE.md` の「開発ルール（HANDOVER.md の更新）」を参照（変更を入れた PR の作者が、同じ PR で更新する）。
 
-PoC は完了し、画面と業務フローは動く。ただし認証がパスワードなしの簡易ログインで、テストと本番の配備手順が無いため、そのままでは公開できない。この文書は、本番化の担当者が最初に読むためのもの。
+PoC は完了し、画面と業務フローは動く。ただしパスワードを設定する手段（招待リンク。PLAN.md PR-5b）と本番の配備手順が無いため、そのままでは公開できない。この文書は、本番化の担当者が最初に読むためのもの。
 
 ## 1. PoC でできていること
 
@@ -12,7 +12,7 @@ PoC は完了し、画面と業務フローは動く。ただし認証がパス�
 
 | 画面 | パス | 内容 | 入れる人 |
 | --- | --- | --- | --- |
-| ログイン | `/login` | ユーザーを選ぶだけの簡易ログイン（パスワードなし） | 誰でも |
+| ログイン | `/login` | メールアドレスとパスワード（ADR-0006） | 誰でも |
 | チケット管理 | `/admin`, `/admin/tickets/[id]` | 3ペイン。絞り込みは `?view=&status=&q=`。ステータス・優先度・担当者の変更、返信、内部メモ、通知 | スタッフ（ADMIN / AGENT） |
 | FAQ 管理 | `/admin/faqs` | 追加・編集・公開切替・削除 | スタッフ |
 | ポータル | `/portal` | FAQ 検索、問い合わせフォーム、自分のチケット一覧 | 誰でも（問い合わせとチケットはログイン必須） |
@@ -39,9 +39,13 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 `src/lib/` の分担：`users.ts`（ユーザー管理。管理者のみ）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`、`ticket-filter.ts`（URL の絞り込みを検証）、`ticket-id.ts`（URL の id を検証し、不正なら 404）。
 
+**ログインの既知の制約（ADR-0006）：** 待ち時間方式なので、他人がメールアドレスを知っていれば、15分に1回の失敗でそのユーザーのログインを妨げ続けられる（正しいパスワードでも、待ち時間の間は入れない）。管理者が解除する手段は無い。運用で問題になったら、メール＋IP の組でキーを分ける、管理者による解除を足す、などを検討する。
+
+**ログインの注意（ADR-0006）：** scrypt は N=2^17（1回あたり約128MB）。同時に走らせるのは2つまでに制限している（`lib/password.ts`）。小さなホストでは `PASSWORD_SCRYPT_N` を下げて測る。リバースプロキシの背後では `TRUSTED_PROXY=1` にすると、末尾（段数は `TRUSTED_PROXY_HOPS`。CDN＋ロードバランサなら 2）の `x-forwarded-for` の IP でも失敗を数える（設定しないと IP では制限しない）。
+
 **同時操作の残余リスク（ADR-0005）：** ユーザー管理は advisory lock で直列化し、`changeTicket` の担当変更は共有ロックを取る。ポータルの起票・返信と `addMessage` の通知の宛先取得はロックの外で、停止の直後に通知が1件出る窓が残る（担当の割り当てには影響しない）。
 
-**DB は5テーブル：** `users`、`tickets`、`ticket_events`、`faqs`、`notifications`。会話・内部メモ・変更履歴は `ticket_events` の1テーブルに入れ、`type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけ名前）。列挙値は `Role`（ADMIN / AGENT / REQUESTER）、`TicketStatus`（NEW / IN_PROGRESS / ON_HOLD / RESOLVED）、`Priority`（URGENT / HIGH / NORMAL / LOW）、`Category`（ACCOUNT / BILLING / BUG / OTHER）。
+**DB は7テーブル：** `users`、`tickets`、`ticket_events`、`faqs`、`notifications`、`sessions`（ログイン中のセッション）、`login_throttles`（ログイン失敗の回数。キーは HMAC で、生のメール・IP は持たない）。会話・内部メモ・変更履歴は `ticket_events` の1テーブルに入れ、`type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけ名前）。列挙値は `Role`（ADMIN / AGENT / REQUESTER）、`TicketStatus`（NEW / IN_PROGRESS / ON_HOLD / RESOLVED）、`Priority`（URGENT / HIGH / NORMAL / LOW）、`Category`（ACCOUNT / BILLING / BUG / OTHER）。
 
 **バージョンの注意：** Prisma は 7.10.1 に固定している（npm の `latest` タグが 8.0 の RC を指しているため）。`prisma` / `@prisma/client` / `@prisma/adapter-pg` は3つとも同じ版に揃える。
 
@@ -63,13 +67,13 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 | 項目 | 現状（コードで確認済み） | 本番で必要なこと |
 | --- | --- | --- |
-| 認証 | `loginAction`（`src/app/actions/auth.ts`）は userId を受け取り、存在すればログインさせる。パスワードなし。`/login` は全ユーザーの名前を一覧表示する | 本物の認証（パスワード、または SSO / OIDC）に置き換え、ユーザー一覧の表示をやめる。置き換えるのは `auth.ts`（ログイン）と `session.ts` の内部で、`requireUser()` / `requireStaff()` のインターフェースを保てば `lib/` と画面は変えないで済む |
-| セッション | cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"`。`httpOnly`、`sameSite: lax`、本番では `secure`、有効期限 7 日。サーバー側にセッションの記録が無いため、個別に失効できない | ログアウトや退職時に即座に無効化できる仕組み（サーバー側セッション、または認証基盤のトークン）。有効期限を要件に合わせる |
+| 認証 | メール＋パスワード（scrypt。`lib/password.ts`・`lib/login.ts`）。失敗の理由は区別せず、段階的な待ち時間を設ける。ユーザー一覧は出さない。**パスワードを設定する手段がまだ無い**（招待・リセットは PR-5b）ため、いまは seed の開発用ユーザーだけが入れる | PR-5b（招待・リセットリンク、パスワード変更、`admin:create`）を **5a と同じリリースで出す**。出す前は全員ログインできない |
+| セッション | サーバー側（`sessions` テーブル）。cookie はランダムなトークン、DB は SHA-256 のみ。7日。ログアウト・停止で即時に無効。本番の cookie 名は `__Host-helpdesk_session`。デプロイ時に既存の cookie は全て無効になり、全員が再ログインになる（事前に告知する） | 期限切れの行はログイン時に掃除している。数が増えるなら定期削除を検討する |
 | ユーザー登録 | 管理者が `/admin/users` で追加できる。利用者の自己登録は無い | 利用者の登録方法（自己登録 / 招待 / 既存のアカウント基盤と連携）と、スタッフの発行・停止の手順 |
-| 署名鍵 | `SESSION_SECRET`（32 文字以上必須）を `.env.local` から読む | 本番のシークレット管理（環境変数・シークレットマネージャ）と、ローテーション手順。鍵を変えると全セッションが無効になる |
+| 署名鍵 | `SESSION_SECRET`（32 文字以上）は、ログイン失敗を数えるキーの HMAC にだけ使う。**PR-5b の完了後に、別 PR で削除（または名前を変える）する**（ADR-0006） | 本番のシークレット管理と、ローテーション手順。変えると失敗回数の記録が引き継がれない（影響は小さい） |
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。`NODE_ENV=production` と、手元（localhost / 127.0.0.1 / ::1）以外の接続先は `prisma/seed-guard.ts` が拒否する | 本番の初期データ（管理者・FAQ）を入れる別手順（seed は使わない） |
-| マイグレーション | `prisma migrate dev` で作成。`init` の1本のみ | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
+| マイグレーション | `prisma migrate dev` で作成。`init`、`add_user_disabled_at`、`add_password_and_sessions`、`add_login_throttle_index`（いずれも加算のみで、データは失われない） | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
 | テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約 93%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 認証を置き換えるときに、テストを先に書く（第6章。`PLAN.md`） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
 
