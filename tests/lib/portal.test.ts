@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addCustomerReply, createTicket as createPortalTicket, getMyTicket, listMyTickets } from "@/lib/portal";
+import { throttleKey } from "@/lib/throttle";
+import { addCustomerReply, createTicket as createPortalTicket, getMyTicket, listMyTickets, TICKET_USER_LIMIT } from "@/lib/portal";
 import { prisma } from "@/lib/prisma";
 import { createEvent, createTicket, createUser } from "../support/factories";
 import { expectRedirect, loginAs } from "../support/session";
@@ -167,5 +168,47 @@ describe("createTicket（ポータルからの起票）", () => {
 
     expect([badCategory.ok, emptySubject.ok, longSubject.ok]).toEqual([false, false, false]);
     expect(await prisma.ticket.count()).toBe(0);
+  });
+});
+
+describe("起票の上限（スタッフ全員に通知が飛ぶため）", () => {
+  const valid = { subject: "件名", description: "本文", category: "OTHER" };
+
+  it("同じ利用者は 1時間に TICKET_USER_LIMIT 件まで。超えるとチケットも通知も作らない", async () => {
+    await createUser({ role: "AGENT" });
+    const requester = await createUser({ role: "REQUESTER" });
+    await loginAs(requester);
+    for (let i = 0; i < TICKET_USER_LIMIT; i++) expect((await createPortalTicket(valid)).ok).toBe(true);
+    const notifications = await prisma.notification.count();
+    const denied = await createPortalTicket(valid);
+    expect(denied.ok).toBe(false);
+    expect(await prisma.ticket.count()).toBe(TICKET_USER_LIMIT);
+    expect(await prisma.notification.count()).toBe(notifications);
+  });
+
+  it("別の利用者の枠は使わない", async () => {
+    const a = await createUser({ role: "REQUESTER" });
+    const b = await createUser({ role: "REQUESTER" });
+    await loginAs(a);
+    for (let i = 0; i < TICKET_USER_LIMIT + 1; i++) await createPortalTicket(valid);
+    await loginAs(b);
+    expect((await createPortalTicket(valid)).ok).toBe(true);
+  });
+
+  it("全体の上限は設けない（アカウントを量産されても、正規の利用者の起票を止められないように。ADR-0009）", async () => {
+    // 多数の利用者が起票した後でも、新しい利用者は自分の枠の範囲で起票できる
+    for (let i = 0; i < 25; i++) {
+      await loginAs(await createUser({ role: "REQUESTER" }));
+      for (let j = 0; j < TICKET_USER_LIMIT; j++) expect((await createPortalTicket(valid)).ok).toBe(true);
+    }
+    await loginAs(await createUser({ role: "REQUESTER" }));
+    expect((await createPortalTicket(valid)).ok).toBe(true);
+    expect(await prisma.loginThrottle.count({ where: { key: throttleKey("ticket-global", "all") } })).toBe(0);
+  });
+
+  it("入力が不正な試行は、枠を使わない", async () => {
+    await loginAs(await createUser({ role: "REQUESTER" }));
+    for (let i = 0; i < TICKET_USER_LIMIT + 2; i++) await createPortalTicket({ ...valid, subject: "" });
+    expect((await createPortalTicket(valid)).ok).toBe(true);
   });
 });

@@ -43,7 +43,8 @@ export type UserFilter = { q?: string; role?: Role; status?: "active" | "disable
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validateProfile(name: string, rawEmail: string): { name: string; email: string } | string {
+/** 名前とメールの検証。通れば正規化した値、通らなければ画面に出す文言（自己登録 lib/signup.ts と共用） */
+export function validateProfile(name: string, rawEmail: string): { name: string; email: string } | string {
   const trimmed = name.trim();
   const email = normalizeEmail(rawEmail);
   if (!trimmed) return "名前を入力してください。";

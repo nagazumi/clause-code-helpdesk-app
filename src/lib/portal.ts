@@ -2,8 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { CATEGORIES } from "@/lib/ticket-labels";
+import { throttleKey } from "@/lib/throttle";
 
 // 利用者（ポータル）向けのチケット操作。
 //
@@ -14,6 +16,12 @@ import { CATEGORIES } from "@/lib/ticket-labels";
 
 export const MAX_SUBJECT = 100;
 export const MAX_BODY = 5000;
+// 起票はスタッフ全員に通知が飛ぶので、利用者ごとに数を制限する（ADR-0009）。
+// 全体の上限は設けない：アカウントを量産されたときに、正規の利用者の起票まで止められてしまうため。
+// 量産の側は、登録の上限（lib/signup.ts）で抑える
+export const TICKET_USER_LIMIT = 10;
+const TICKET_WINDOW_MS = 60 * 60 * 1000;
+const TICKET_BUSY_ERROR = "短い時間に起票できる件数の上限に達しました。しばらくしてからやり直してください。";
 
 export type PortalResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -88,6 +96,10 @@ export async function createTicket(input: {
     where: { ...ACTIVE_STAFF_WHERE, id: { not: user.id } },
     select: { id: true },
   });
+
+  // 入力が正しいときだけ、できるだけ書き込みの直前に枠を使う
+  const byUser = await consumeRateLimit(throttleKey("ticket-user", String(user.id)), { limit: TICKET_USER_LIMIT, windowMs: TICKET_WINDOW_MS });
+  if (!byUser.allowed) return fail(TICKET_BUSY_ERROR);
 
   const ticket = await prisma.$transaction(async (tx) => {
     const created = await tx.ticket.create({

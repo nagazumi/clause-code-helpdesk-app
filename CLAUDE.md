@@ -39,6 +39,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 |---|---|---|
 | `/login` | メールアドレスとパスワードでログイン（ADR-0006） | 誰でも |
 | `/admin`、`/admin/tickets/[id]` | 3ペインのチケット管理。絞り込みは `?view=&status=&q=` | スタッフ（ADMIN / AGENT） |
+| `/signup` | 利用者の自己登録（`ALLOW_SIGNUP=1` のときだけ。閉じていれば 404。ADR-0009） | 誰でも |
 | `/setup-password?token=` | 招待・リセットのリンクでパスワードを設定する（GET では消費しない。ADR-0007） | 誰でも（有効なリンクが要る） |
 | `/account/password` | 本人のパスワード変更（現在のパスワードが要る） | ログイン中の全員 |
 | `/admin/faqs` | FAQ の追加・編集・公開切替・削除 | スタッフ |
@@ -55,7 +56,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - **DB 層は Prisma 7：** `src/lib/prisma.ts` が `PrismaClient` を1つだけ持つ（`@prisma/adapter-pg` 経由。開発時は `globalThis` にキャッシュ）。`server-only` を import しているので Client Component から import してはいけない。クライアントは `src/generated/prisma/` に生成され（gitignore 済み。`npm install` の `postinstall` で生成）、import は `@/generated/prisma/client`（末尾の `/client` が必要）。
 - **Prisma のバージョンは 7.10.1 に固定している：** npm の `latest` タグが 8.0 の RC を指しているため。`prisma` / `@prisma/client` / `@prisma/adapter-pg` は3つとも同じ版に揃えること。
 - **DB の URL は `prisma.config.ts` にある：** `schema.prisma` には書かない。Prisma CLI は `.env.local` を自動では読まないので、設定ファイルで `dotenv` に `.env.local` を読ませている。
-- **データ層は `src/lib/` に置く：** `users.ts`（ユーザー管理・リンクの発行・昇格。管理者のみ。ADR-0005、ADR-0007）、`password-setup.ts`（リンクでのパスワード設定・本人の変更）、`auth-tokens.ts` / `token.ts` / `app-origin.ts`（トークンの発行・SHA-256・リンクの先頭。スクリプトからも使うので `server-only` なし）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`。画面は Prisma を直接呼ばず、ここを経由する。
+- **データ層は `src/lib/` に置く：** `users.ts`（ユーザー管理・リンクの発行・昇格。管理者のみ。ADR-0005、ADR-0007）、`password-setup.ts`（リンクでのパスワード設定・本人の変更）、`signup.ts`（自己登録。`signup-config.ts` の `isSignupAllowed()` で開閉）、`rate-limit.ts`（窓つきの回数制限。`login_throttles` を流用。登録・起票の上限）、`throttle.ts`（制限のキー）、`request-ip.ts`（信頼するプロキシの IP）、`auth-tokens.ts` / `token.ts` / `app-origin.ts`（トークンの発行・SHA-256・リンクの先頭。スクリプトからも使うので `server-only` なし）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`。画面は Prisma を直接呼ばず、ここを経由する。
 - **`lib/` の補助ファイル：** `ticket-filter.ts` は URL の `?view=&status=&q=` を検証して `TicketFilter` にする（`parseFilter`）／URL に戻す（`filterToQuery`）。不正な値は既定値（`view=mine`）に戻る。`ticket-id.ts` の `parseTicketId` は URL の id を検証し、不正なら 404 にする（`/admin/tickets/[id]` と `/portal/tickets/[id]` で使う）。
 - **会話・内部メモ・履歴は `ticket_events` 1テーブル：** `type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけは名前）。
 - **ステータス等の変更は、チケット更新・履歴・通知を同じトランザクションで書く**（`ticket-mutations.ts`）。通知は自分宛だけを操作できる（`updateMany` の `where` に `userId` を入れている）。
@@ -67,7 +68,7 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - パスワードの設定は、管理者が発行する1回限りのリンク（`auth_tokens`。DB には SHA-256 だけ。招待7日・リセット24時間）で行う（ADR-0007）。`findSetupToken()` は読むだけで、**GET では消費しない**（リンクプレビュー対策）。消費は `completePasswordSetup()` の条件付き `updateMany` の件数で決め、成功したら全セッションを消して本人のセッションを作り直す。リンクの先頭は `APP_ORIGIN`（Host ヘッダは使わない。本番は未設定なら発行しない）。利用者→スタッフの昇格は、パスワード無効化・全セッション削除・招待の発行を同じトランザクションで行う。
 - `src/lib/auth.ts` の `requireStaff()` / `requireUser()`（管理者だけの操作は `requireAdmin()`）で認可する。停止したユーザー（`users.disabled_at`）は `getCurrentUser()` が null を返すので、cookie が有効でも締め出される。担当者の候補・担当にできる人・通知の宛先は、`lib/staff.ts` の `ACTIVE_STAFF_WHERE`（停止していないスタッフ）で絞る。**画面だけでなく、データを触る関数の先頭でも必ず呼ぶ**（Server Action は直接呼ばれうるため）。`lib/tickets.ts` と `lib/ticket-mutations.ts` は全関数がそうしている。
 - Server Action（`src/app/actions/`）は引数を信用せず、形（id の範囲・enum の値・文字数）を検証してから `lib/` に渡す。
-- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`users.ts` → `lib/users.ts`（管理者）、`notifications.ts` → `lib/notifications.ts`。`password.ts` → `lib/password-setup.ts`（`setupPasswordAction`・`changePasswordAction`）、`auth.ts`（ログイン・ログアウト）→ `lib/login.ts`（`authenticate()`。メール正規化 `lib/email.ts`、scrypt `lib/password.ts`、IP の選択 `lib/client-ip.ts`）と `lib/session.ts`。
+- Server Action と呼ぶ先の対応：`tickets.ts` → `lib/ticket-mutations.ts`（スタッフ）、`portal.ts` → `lib/portal.ts`（利用者）、`faqs.ts` → `lib/faqs.ts`、`users.ts` → `lib/users.ts`（管理者）、`notifications.ts` → `lib/notifications.ts`。`signup.ts` → `lib/signup.ts`、`password.ts` → `lib/password-setup.ts`（`setupPasswordAction`・`changePasswordAction`）、`auth.ts`（ログイン・ログアウト）→ `lib/login.ts`（`authenticate()`。メール正規化 `lib/email.ts`、scrypt `lib/password.ts`、IP の選択 `lib/client-ip.ts`）と `lib/session.ts`。
 
 ### 内部情報を利用者に見せない（最重要）
 
