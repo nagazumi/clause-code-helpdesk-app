@@ -102,6 +102,18 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 
 `.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。テスト基盤を導入したら、同じファイルに `npm test` を足す。
 
+## 開発ルール（ブランチ名）
+
+作業ブランチは `<種類>/<内容>` の形で、`main` から切る。内容は英小文字とハイフンで短く書く。
+
+| 種類 | 使う場面 | 例 |
+|---|---|---|
+| `feature/` | **機能追加のみ** | `feature/user-admin` |
+| `fix/` | バグ修正 | `fix/notification-leak` |
+| `test/` | テストだけの追加・修正 | `test/invariants` |
+| `docs/` | ドキュメントだけの変更 | `docs/update-claude-md` |
+| `chore/` | 環境・設定・依存・CI などの整備 | `chore/test-setup` |
+
 ## 開発ルール（フック）
 
 `.claude/settings.json` のフックが次を止める。`main` / `master` / `develop` 上でのファイル編集とコミット（作業ブランチで行う）、`rm -rf`、force push、`DROP TABLE`。コミットは `/commit`、CHANGELOG への追記は `/changelog` を使う。

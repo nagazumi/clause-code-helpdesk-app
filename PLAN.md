@@ -21,7 +21,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 
 ## 進め方（PR 8本。各 PR：作業ブランチ → TDD → CI 緑 → マージ → `/changelog`）
 
-`main` ではフックで編集が止まるので、各 PR の最初に `git switch -c <branch>`。
+`main` ではフックで編集が止まるので、各 PR の最初に `git switch -c <branch>`。ブランチ名は CLAUDE.md「開発ルール（ブランチ名）」に従う（機能追加だけ `feature/`、環境整備は `chore/`、テストだけは `test/`）。
 
 ### PR-1 テスト基盤（`chore/test-setup`）
 - devDeps：`vitest`、`vite-tsconfig-paths`、`@types/node@24`、`pg`（DB 作成と TRUNCATE 用に明示）。`engines.node: ">=24.15"`、README・CLAUDE.md・HANDOVER の Node 要件を更新
