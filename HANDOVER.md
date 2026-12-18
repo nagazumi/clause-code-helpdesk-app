@@ -66,7 +66,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。環境の判定は無い | 本番 DB に対しては絶対に実行されないようにする（環境を見て拒否するガード、または開発専用に分離）。本番の初期データ（管理者・FAQ）を入れる別手順 |
 | マイグレーション | `prisma migrate dev` で作成。`init` の1本のみ | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
-| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）は導入済みで、CI でも `npm run test:coverage`（テストとカバレッジ）を実行する。ただしテストは基盤の確認用だけで、第3章の決まりのテストはまだ無い | 不変条件のテストを書く（第6章。`PLAN.md` の PR-2） |
+| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約 93%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 認証を置き換えるときに、テストを先に書く（第6章。`PLAN.md`） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
 
 ## 5. 公開後でもよい改善
@@ -81,6 +81,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | 変更履歴 | ステータス・優先度・担当者の変更は `ticket_events` に残る。「誰がいつチケットを開いたか」の記録は無い | 個人情報の扱いによっては、閲覧ログも残す。データの保存期間の方針を決める |
 | 依存バージョン | `prisma` 7.10.1、`next` 16.5.1、`react` 19.3.1 を完全に固定している | Prisma 8 が安定版になったときの移行計画。上げるときは3パッケージを同時に上げる |
 | 開発用フック | `.claude/` のフックが、`main` 上の編集・コミット、`rm -rf`、force push、`DROP TABLE` を止める | フックは開発者の手元だけの仕組み。GitHub 側の `main` のブランチ保護は設定済み（第7章） |
+| 検索 | チケットと FAQ の検索（`lib/tickets.ts`、`lib/faqs.ts` の `contains`）は、`%` と `_` をエスケープしない。検索語に `%` を入れると全件にヒットする（情報の漏えいではなく、検索の精度の問題） | 記号をエスケープする。TDD で `fix/` ブランチを切って直す |
 
 ## 6. 進め方の提案
 
