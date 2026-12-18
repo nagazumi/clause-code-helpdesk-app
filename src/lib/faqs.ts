@@ -1,6 +1,7 @@
 import "server-only";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { escapeLike } from "@/lib/search";
 import { CATEGORIES } from "@/lib/ticket-labels";
 
 export const MAX_QUESTION = 200;
@@ -28,8 +29,8 @@ export function listPublishedFaqs(query?: string) {
       ...(q
         ? {
             OR: [
-              { question: { contains: q, mode: "insensitive" } },
-              { answer: { contains: q, mode: "insensitive" } },
+              { question: { contains: escapeLike(q), mode: "insensitive" } },
+              { answer: { contains: escapeLike(q), mode: "insensitive" } },
             ],
           }
         : {}),
