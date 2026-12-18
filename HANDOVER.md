@@ -70,12 +70,12 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | 認証 | メール＋パスワード（scrypt。`lib/password.ts`・`lib/login.ts`）。失敗の理由は区別せず、段階的な待ち時間を設ける。ユーザー一覧は出さない。パスワードは、管理者が `/admin/users` で発行する招待・リセットのリンク（`lib/password-setup.ts`、ADR-0007）で設定する。本人の変更は `/account/password`。最初の管理者は `npm run admin:create`（`lib/admin-bootstrap.ts`）で作る | **本番の環境変数 `APP_ORIGIN`（https://ホスト名。未設定だとリンクを発行できない）**。リンクの `?token=` がアクセスログに残るので、プロキシ・ホスティングのログからクエリ文字列を除く（リンクは1回限りで、期限も短い）。メール送信が無いので、管理者がリンクを本人に直接渡す運用 |
 | セッション | サーバー側（`sessions` テーブル）。cookie はランダムなトークン、DB は SHA-256 のみ。7日。ログアウト・停止で即時に無効。本番の cookie 名は `__Host-helpdesk_session`。デプロイ時に既存の cookie は全て無効になり、全員が再ログインになる（事前に告知する） | 期限切れの行はログイン時に掃除している。数が増えるなら定期削除を検討する |
 | ユーザー登録 | 管理者が `/admin/users` で追加し、招待リンクを渡す。利用者の自己登録は無い（PR-6） | 利用者の登録方法（自己登録 / 招待 / 既存のアカウント基盤と連携）と、スタッフの発行・停止の手順 |
-| 署名鍵 | `SESSION_SECRET`（32 文字以上）は、ログイン失敗を数えるキーの HMAC にだけ使う。**5b は完了したので、別 PR で削除（または名前を変える）する**（ADR-0006） | 本番のシークレット管理と、ローテーション手順。変えると失敗回数の記録が引き継がれない（影響は小さい） |
+| 制限キーの秘密 | `SESSION_SECRET` は削除した（ADR-0008）。ログイン失敗の回数を数えるキー（メール・IP のハッシュ）は、任意の `LOGIN_THROTTLE_PEPPER` があれば HMAC、無ければ素の SHA-256（`lib/throttle.ts`） | **本番では `LOGIN_THROTTLE_PEPPER` を設定する**（`openssl rand -hex 32`）。未設定でも動くが、DB が漏れるとメール・IP が逆引きされうる。値を変えると失敗回数の記録が引き継がれない（影響は小さい） |
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。`NODE_ENV=production` と、手元（localhost / 127.0.0.1 / ::1）以外の接続先は `prisma/seed-guard.ts` が拒否する | 本番の初期データ（管理者・FAQ）を入れる別手順（seed は使わない） |
 | マイグレーション | `prisma migrate dev` で作成。`init`、`add_user_disabled_at`、`add_password_and_sessions`、`add_login_throttle_index`（いずれも加算のみで、データは失われない） | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
 | テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約 93%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 認証を置き換えるときに、テストを先に書く（第6章。`PLAN.md`） |
-| 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL` と `SESSION_SECRET` を渡す方法 |
+| 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL`（本番は `APP_ORIGIN`・`LOGIN_THROTTLE_PEPPER` も）を渡す方法 |
 
 ## 5. 公開後でもよい改善
 
@@ -111,14 +111,14 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 ```bash
 npm install
-cp .env.example .env.local   # SESSION_SECRET を `openssl rand -hex 32` の結果に書き換える
+cp .env.example .env.local   # 開発ではそのままで動く
 npm run db:up                # PostgreSQL 17 を起動（ホスト側ポート 5433、healthy まで待つ）
 npm run db:migrate           # テーブルを作成
 npm run db:seed              # 初期データ（全データを消して作り直す）
 npm run dev                  # http://localhost:3000
 ```
 
-`.env.local`（git 管理外）に必要なのは `DATABASE_URL` と `SESSION_SECRET`（32 文字以上）の2つ。再 seed するとユーザー ID が振り直されるので、古い cookie は無効になり `/login` に戻される（正しい挙動）。開発用ユーザーは担当者（田中・中村）、管理者（小林）、利用者（山本 美咲・株式会社ミナト・佐藤 健）。
+`.env.local`（git 管理外）に必要なのは `DATABASE_URL` だけ。再 seed するとユーザー ID が振り直されるので、古い cookie は無効になり `/login` に戻される（正しい挙動）。開発用ユーザーは担当者（田中・中村）、管理者（小林）、利用者（山本 美咲・株式会社ミナト・佐藤 健）。
 
 追加のコマンド：`npm run build` / `npm start`、`npm run lint`、`npx tsc --noEmit`（初回は `npx next typegen`）、`npm run db:reset`（データが全て消える）、`npm run db:studio`。
 
