@@ -94,7 +94,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - 登録と起票に IP ごとの上限（`LoginThrottle` と同じ仕組み。起票はスタッフ全員に通知が飛ぶため）
 - 残るリスク（メール確認がないので、他人のメールアドレスで先に登録できる／登録済みかどうかが分かる）を HANDOVER の未決事項に明記。昇格時の乗っ取りは PR-4 の規則で防ぐ
 
-### PR-7 公開前の後片付け（`chore/prod-readiness`）
+### PR-7 公開前の後片付け（`docs/prod-readiness`）✔（seed のガードは #12 で済み。HANDOVER.md を実際のコードと突き合わせて棚卸し）
 - seed のガード：`NODE_ENV=production` または接続先が localhost 以外なら拒否
 - HANDOVER.md（第4章の認証・セッション・ユーザー登録を「対応済み」に、未決事項・配備時の注意：`allowedOrigins`、信頼するプロキシ、`APP_ORIGIN`）、CLAUDE.md の更新
 

@@ -1,18 +1,22 @@
 # ヘルプデスクアプリ 引き継ぎ書（PoC → 本番運用）
 
-作成日: 2026-12-17
+作成日: 2026-12-17（最終の棚卸し: 2026-12-19。PLAN.md の PR-1〜PR-7 を完了した時点）
 
 この文書は、実際の状態とずれると害になる。更新の責任者・タイミング・棚卸しのルールは、`CLAUDE.md` の「開発ルール（HANDOVER.md の更新）」を参照（変更を入れた PR の作者が、同じ PR で更新する）。
 
-PoC は完了し、画面と業務フローは動く。ただし本番の配備手順（Dockerfile・ホスティング・`migrate deploy`）と、利用者の自己登録（PLAN.md PR-6）が無いため、そのままでは公開できない。この文書は、本番化の担当者が最初に読むためのもの。
+PoC は完了し、パスワード認証・DB セッション・招待リンク・自己登録（既定は閉）まで入っている。画面と業務フローは動き、認証と認可はテストで固定してある。ただし**本番の配備手順（Dockerfile・ホスティング・`migrate deploy`）が無い**ため、そのままでは公開できない。第4章の「配備」と、環境変数・プロキシの注意を先に読む。この文書は、本番化の担当者が最初に読むためのもの。
 
 ## 1. PoC でできていること
 
-スタッフ向けのチケット管理画面（`/admin`）と、利用者向けのポータル（`/portal`）の2画面が動く。画面の見た目はモック案A（`mocks/a-inbox.html`）に基づく。
+スタッフ向けのチケット管理画面（`/admin`）と、利用者向けのポータル（`/portal`）が動く。画面の見た目はモック案A（`mocks/a-inbox.html`）に基づく。
 
 | 画面 | パス | 内容 | 入れる人 |
 | --- | --- | --- | --- |
-| ログイン | `/login` | メールアドレスとパスワード（ADR-0006） | 誰でも |
+| ログイン | `/login` | メールアドレスとパスワード（ADR-0006）。自己登録が開いているときだけ「新規登録」のリンクが出る | 誰でも |
+| 新規登録 | `/signup` | 名前・メール・パスワードで利用者を作る。`ALLOW_SIGNUP=1` のときだけ（閉じていれば 404。ADR-0009） | 誰でも |
+| パスワードの設定 | `/setup-password?token=` | 招待・リセットのリンクからパスワードを決める（ADR-0007。開いただけでは使い切られない） | 有効なリンクを持つ人 |
+| パスワードの変更 | `/account/password` | 現在のパスワードを添えて変更。他の端末はログアウトされる | ログイン中の全員 |
+| ユーザー管理 | `/admin/users` | 追加・編集・役割変更・停止/再開・招待/リセットリンクの発行（ADR-0005、ADR-0007） | 管理者（ADMIN）のみ |
 | チケット管理 | `/admin`, `/admin/tickets/[id]` | 3ペイン。絞り込みは `?view=&status=&q=`。ステータス・優先度・担当者の変更、返信、内部メモ、通知 | スタッフ（ADMIN / AGENT） |
 | FAQ 管理 | `/admin/faqs` | 追加・編集・公開切替・削除 | スタッフ |
 | ポータル | `/portal` | FAQ 検索、問い合わせフォーム、自分のチケット一覧 | 誰でも（問い合わせとチケットはログイン必須） |
@@ -20,7 +24,7 @@ PoC は完了し、画面と業務フローは動く。ただし本番の配備�
 
 `/` は `/portal` へリダイレクトする。初期データはユーザー6人（担当者2・管理者1・利用者3）、チケット6件、FAQ 4件。
 
-**検証の状況：** 自動テストは無い。動作確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認で行った。`CHANGELOG.md` の [Unreleased] に利用者目線の変更点がある。
+**検証の状況：** 自動テスト（Vitest、別 DB `helpdesk_test`）が約340件あり、CI でも `npm run test:coverage` を実行する（`src/lib` の行カバレッジは約97%）。async の Server Component は Vitest で描画できないため、画面の HTML に内部情報が出ないことの確認は curl + grep の手作業。動作確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認も併用する。`CHANGELOG.md` の [Unreleased] に利用者目線の変更点がある。
 
 ## 2. 構成
 
@@ -30,14 +34,14 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 | 場所 | 役割 |
 | --- | --- |
-| `src/app/admin/`, `src/app/portal/`, `src/app/login/` | 画面。コンポーネントは各 `_components/` |
+| `src/app/admin/`, `src/app/portal/`, `src/app/login/`, `src/app/signup/`, `src/app/setup-password/`, `src/app/account/` | 画面。コンポーネントは各 `_components/` |
 | `src/app/actions/` | Server Action。引数を信用せず、形を検証してから `lib/` を呼ぶ |
 | `src/lib/` | データ層と認証。Prisma を使うのはここだけ |
 | `src/components/` | 共通部品（shadcn/ui は `components/ui`） |
 | `prisma/` | スキーマ・マイグレーション・seed |
 | `mocks/` | 最初に作った画面モック3案（採用は案A） |
 
-`src/lib/` の分担：`users.ts`（ユーザー管理。管理者のみ）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`、`ticket-filter.ts`（URL の絞り込みを検証）、`ticket-id.ts`（URL の id を検証し、不正なら 404）。
+`src/lib/` の分担：`users.ts`（ユーザー管理・リンクの発行・昇格。管理者のみ）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け。起票の上限もここ）、`faqs.ts`、`notifications.ts`、`ticket-filter.ts`（URL の絞り込みを検証）、`ticket-id.ts`（URL の id を検証し、不正なら 404）、認証まわり：`auth.ts`（`requireUser()` など）、`session.ts`、`login.ts`、`password.ts`、`password-setup.ts`、`signup.ts`・`signup-config.ts`、`auth-tokens.ts`・`token.ts`・`app-origin.ts`、`throttle.ts`・`rate-limit.ts`（制限）、`request-ip.ts`・`client-ip.ts`（信頼するプロキシの IP）、`admin-bootstrap.ts`（`admin:create`）。
 
 **ログインの既知の制約（ADR-0006）：** 待ち時間方式なので、他人がメールアドレスを知っていれば、15分に1回の失敗でそのユーザーのログインを妨げ続けられる（正しいパスワードでも、待ち時間の間は入れない）。管理者が解除する手段は無い。運用で問題になったら、メール＋IP の組でキーを分ける、管理者による解除を足す、などを検討する。
 
@@ -45,7 +49,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 **同時操作の残余リスク（ADR-0005）：** ユーザー管理は advisory lock で直列化し、`changeTicket` の担当変更は共有ロックを取る。ポータルの起票・返信と `addMessage` の通知の宛先取得はロックの外で、停止の直後に通知が1件出る窓が残る（担当の割り当てには影響しない）。
 
-**DB は7テーブル：** `users`、`tickets`、`ticket_events`、`faqs`、`notifications`、`sessions`（ログイン中のセッション）、`login_throttles`（ログイン失敗の回数。キーは HMAC で、生のメール・IP は持たない）。会話・内部メモ・変更履歴は `ticket_events` の1テーブルに入れ、`type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけ名前）。列挙値は `Role`（ADMIN / AGENT / REQUESTER）、`TicketStatus`（NEW / IN_PROGRESS / ON_HOLD / RESOLVED）、`Priority`（URGENT / HIGH / NORMAL / LOW）、`Category`（ACCOUNT / BILLING / BUG / OTHER）。
+**DB は8テーブル：** `users`、`tickets`、`ticket_events`、`faqs`、`notifications`、`sessions`（ログイン中のセッション。DB には SHA-256 だけ）、`auth_tokens`（招待・リセットのリンク。SHA-256 だけ）、`login_throttles`（ログイン失敗の回数と、登録・起票の窓つきカウンタ。キーはハッシュで、生のメール・IP は持たない）。会話・内部メモ・変更履歴は `ticket_events` の1テーブルに入れ、`type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけは名前）。
 
 **バージョンの注意：** Prisma は 7.10.1 に固定している（npm の `latest` タグが 8.0 の RC を指しているため）。`prisma` / `@prisma/client` / `@prisma/adapter-pg` は3つとも同じ版に揃える。
 
@@ -63,7 +67,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 
 ## 4. 公開前に必ず直すこと
 
-最大の問題は認証。ログイン画面は、DB にいる全ユーザーを一覧で見せ、選んだ人にそのままなれる。管理者にもパスワードなしでなれるため、インターネットに出した瞬間に内部メモを含む全データが読める。
+認証・セッション・ユーザー登録は対応済み（下表）。**残る最大の問題は配備**：Dockerfile もホスティング先も無く、環境変数とプロキシの設定（下表の「配備」「配備時の注意」）を決める必要がある。
 
 | 項目 | 現状（コードで確認済み） | 本番で必要なこと |
 | --- | --- | --- |
@@ -73,9 +77,10 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | 制限キーの秘密 | `SESSION_SECRET` は削除した（ADR-0008）。ログイン失敗の回数を数えるキー（メール・IP のハッシュ）は、任意の `LOGIN_THROTTLE_PEPPER` があれば HMAC、無ければ素の SHA-256（`lib/throttle.ts`） | **本番では `LOGIN_THROTTLE_PEPPER` を設定する**（`openssl rand -hex 32`）。未設定でも動くが、DB が漏れるとメール・IP が逆引きされうる。値を変えると失敗回数の記録が引き継がれない（影響は小さい） |
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。`NODE_ENV=production` と、手元（localhost / 127.0.0.1 / ::1）以外の接続先は `prisma/seed-guard.ts` が拒否する | 本番の初期データ（管理者・FAQ）を入れる別手順（seed は使わない） |
-| マイグレーション | `prisma migrate dev` で作成。`init`、`add_user_disabled_at`、`add_password_and_sessions`、`add_login_throttle_index`（いずれも加算のみで、データは失われない） | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
-| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約 93%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 認証を置き換えるときに、テストを先に書く（第6章。`PLAN.md`） |
+| マイグレーション | `prisma migrate dev` で作成。`init`、`add_user_disabled_at`、`add_password_and_sessions`、`add_login_throttle_index`、`auth_tokens`（いずれも加算のみで、データは失われない） | 本番への適用はデプロイと同じパイプラインで、確認済みのマイグレーションだけを適用するコマンド（`prisma migrate deploy`）を使う。適用済みのマイグレーションは編集しない |
+| テスト | テスト基盤（Vitest、別 DB `helpdesk_test`）と、第3章の決まりのテスト（`tests/lib/`、`tests/scripts/`）がある。CI でも `npm run test:coverage` を実行する。`src/lib` の行カバレッジは約97%。画面（Server Component）のテストは無く、HTML に内部情報が出ないことの確認は curl + grep の手作業 | 画面を変えるときは、HTML に内部情報が出ないことを手で確かめる（第3章の1） |
 | 配備 | `Dockerfile` もデプロイ設定も無い。`next build` / `next start` のスクリプトのみ | ホスティング先の決定と、デプロイ設定。ビルド時と実行時に `DATABASE_URL`（本番は `APP_ORIGIN`・`LOGIN_THROTTLE_PEPPER` も）を渡す方法 |
+| 配備時の注意 | 次を配備の設定に入れる。(1) `APP_ORIGIN`（`https://ホスト名`。未設定だと招待リンクを発行できない）。(2) `LOGIN_THROTTLE_PEPPER`（`openssl rand -hex 32`）。(3) リバースプロキシ・CDN の背後では `TRUSTED_PROXY=1`（段数は `TRUSTED_PROXY_HOPS`）。自己登録を開くなら必須。(4) プロキシが `x-forwarded-host` を正しく渡さない・公開ホスト名が異なるときは、`next.config.ts` の `experimental.serverActions.allowedOrigins` に公開ホストを足す（Server Action の CSRF 検査が `Origin` と `x-forwarded-host`/`host` を比べるため。足さないとログインなどのフォーム送信が拒否される）。(5) 招待・リセットのリンクの `?token=` がアクセスログに残るので、プロキシ・ホスティングのログからクエリ文字列を除く。(6) 初回のデプロイで既存の cookie が全て無効になる（`SESSION_SECRET` 時代の cookie も同様）ので、利用者に再ログインを告知する。(7) 最初の管理者は `npm run admin:create`（`DATABASE_URL` と `APP_ORIGIN` を設定した環境で実行）。(8) 設定ミスが分かりやすいよう、本番で `APP_ORIGIN` が無いとリンクの発行が失敗し、`LOGIN_THROTTLE_PEPPER` が無いと警告が1回出る | 上の設定を、配備の手順書とシークレット管理に入れる |
 
 ## 5. 公開後でもよい改善
 
@@ -97,7 +102,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 1. **テスト基盤を入れる（導入済み）。** Vitest と `npm test`。DB を使うテストは別 DB `helpdesk_test` で動き、DB 名が `_test` で終わらないと実行を止める。
 2. **不変条件をテストにする。** 第3章の決まりのうち、これまで curl と grep で人が確かめていたものを、自動テストにする。例：`lib/portal.ts` の戻り値に `NOTE` や優先度・期限が含まれないこと、他人のチケットが見えないこと、利用者が `lib/tickets.ts` を呼ぶと弾かれること、`parseFilter` / `parseTicketId` の不正値の扱い。
 3. **CI にテストを足す（導入済み）。** 同じジョブ（`lint / typecheck / build`）の最後で `npm run test:coverage` を実行する。`main` のブランチ保護の必須チェック名は変えていない。別のジョブにする場合は、そのチェック名もブランチ保護に加える。
-4. **認証を置き換える。** 第4章の最大の問題。テストを先に書いてから、`requireUser()` / `requireStaff()` の振る舞いを保ったまま内部を入れ替える。
+4. **認証を置き換える（導入済み）。** パスワード認証・DB セッション・招待リンク（ADR-0006、ADR-0007）。`requireUser()` / `requireStaff()` の振る舞いを保ったまま内部を入れ替えた。
 5. **配備先と DB を決め、デプロイを自動化する。** マイグレーションは `prisma migrate deploy`、seed は本番で実行されないようにする。
 6. **限定公開し、第5章の改善を進める。**
 
@@ -124,16 +129,15 @@ npm run dev                  # http://localhost:3000
 
 ### リポジトリの状況
 
-- `main` に次の PR がマージ済み。#1（`feature/initial-setup`、PoC の実装）、#2（`docs/update-claude-md`、TDD 必須ルール・この `HANDOVER.md`・CI の追加）。
+- 作業は PR 単位で `main` にマージしてきた（一覧は `gh pr list --state merged`）。PLAN.md の PR-1〜PR-7 は完了。
 - **`main` のブランチ保護（設定済み）：** PR 経由でのみ変更でき、CI の `lint / typecheck / build` が成功し、最新の `main` を取り込んでいることが必須。承認は 0 人でよい。force push とブランチ削除は禁止。管理者には強制しない（`enforce_admins: false`）。チェック名（`ci.yml` の `name`）を変えるときは、保護の設定も一緒に直す。
 
 ### 未決事項
 
-- [ ] 認証方式：パスワードか、SSO / OIDC か。既存のアカウント基盤はあるか
+- [ ] 認証方式：パスワード認証（自前、ADR-0006）を実装済み。SSO / OIDC に替えるか、既存のアカウント基盤と連携するか
 - [ ] 利用者の登録方法：自己登録（実装済み・既定は閉）を開くか、招待だけにするか、他システムと連携するか。自己登録を開くなら、メール確認（メール送信）をいつ入れるか
 - [ ] 公開範囲：不特定多数の利用者か、限られた顧客か。想定ユーザー数と可用性の要件
 - [ ] ホスティング先と DB（マネージド PostgreSQL の選定、リージョン、バックアップの保持期間）
-- [ ] テストのフレームワーク
 - [ ] 個人情報（名前・メール・問い合わせ内容）の保存期間と削除の方針
 - [ ] 外部通知（メール等）をいつ入れるか
 - [ ] 既知の問題（開発サーバーだけ）：ログイン・登録の直後に `/portal` を開くと、`next dev` が「`new Date()` を事前描画で読んだ」という警告を出すことがある（`lib/session.ts` の期限の判定。画面は正しく動き、`npm run build` も通る）。直すなら、`getSessionUserId()` の前に `await connection()` を置く
