@@ -22,10 +22,13 @@ npm run db:down      # DB を停止
 npm run dev          # http://localhost:3000
 npm run build        # 本番ビルド
 npm run lint         # eslint
+npm test             # vitest run（テスト用 DB helpdesk_test を自動で作り、マイグレーションを当てて実行する。Docker の DB が起動していること）
+npm run test:watch   # テストを監視しながら実行
+npm run test:coverage # カバレッジ付きで実行（src/lib が対象。coverage/ に html と lcov.info が出る。git 管理外）
 npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で LayoutProps などの型を生成する）
 ```
 
-テストフレームワークはまだ導入していない（導入までの手順は「開発ルール」の TDD を参照）。これまでの動作確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認で行ってきた。
+テストは Vitest 5（Node 24.15 以上が必要）。`tests/` に置き、DB を使うテストは開発用 DB と同じコンテナ内の別 DB `helpdesk_test` を使う。接続先は `.env.test` の `TEST_DATABASE_URL`（`DATABASE_URL` は使わない）で、DB 名が `_test` で終わらないと `tests/support/db-guard.ts` が実行を止める。各テストの前に全テーブルを空にする（`_prisma_migrations` を除く）。画面の確認はブラウザ操作と、`docker exec helpdesk-postgres psql -U helpdesk -d helpdesk` での DB 確認も併用する。
 
 `.env.local`（gitignore 済み）に `DATABASE_URL` と `SESSION_SECRET`（32 文字以上）が要る。ひな形は `.env.example`。
 
@@ -96,11 +99,23 @@ npx tsc --noEmit     # 型チェック（初回は先に `npx next typegen` で 
 - 実装を先に書いてからテストを後付けしない。バグ修正は、まずバグを再現する失敗テストを書く。
 - コミットする前に、テストが全て通っていることを確認する。失敗したままのテストを残さない・スキップしない。
 - 「内部情報を利用者に見せない」「認可（`requireStaff()` / `requireUser()`）」「Server Action の入力検証」は、この POC で最も壊したくない部分なので、変更のたびに対応するテストを先に書く（内部メモ・優先度・期限がポータルの取得結果に含まれないこと、権限のない呼び出しが拒否されること、など）。
-- **テストフレームワークはまだ無い。** TDD を始める最初の作業として導入する（導入するもの・`npm test` などのコマンドは、決まり次第このファイルの「コマンド」に追記する）。DB を使うテストは、開発用の DB を壊さないよう、別のデータベースかトランザクションで分ける。
+- **テストの書き方：** ログイン状態は `tests/support/session.ts` の `loginAs(user)` で作る（本物の `lib/session.ts` を使い、モックするのは `next/headers` と `next/cache` だけ）。リダイレクトと 404 は `expectRedirect()` / `expectNotFound()` で確かめる。ユーザーは `tests/support/factories.ts` の `createUser()` で作る。async の Server Component は Vitest で描画できないので、画面の HTML に内部情報が出ないことの確認は引き続き curl + grep で行い、自動テストでは `lib/` の戻り値を確かめる。
 
 ## 開発ルール（CI）
 
-`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。テスト基盤を導入したら、同じファイルに `npm test` を足す。
+`.github/workflows/ci.yml` が、PR と `main` への push で `npm ci` → `npm run lint` → `npx next typegen` + `npx tsc --noEmit` → `npm run build` を実行する。ビルドは DB に接続しないので、CI にはダミーの `DATABASE_URL` / `SESSION_SECRET` だけを渡している。続けて `npm run test:coverage` を実行し、`coverage/` を Artifact（14日保持）として保存する（CI の postgres service の `helpdesk_test` に、`TEST_DATABASE_URL` で接続する）。ジョブ名 `lint / typecheck / build` は `main` のブランチ保護の必須チェック名なので変えない。
+
+## 開発ルール（ブランチ名）
+
+作業ブランチは `<種類>/<内容>` の形で、`main` から切る。内容は英小文字とハイフンで短く書く。
+
+| 種類 | 使う場面 | 例 |
+|---|---|---|
+| `feature/` | **機能追加のみ** | `feature/user-admin` |
+| `fix/` | バグ修正 | `fix/notification-leak` |
+| `test/` | テストだけの追加・修正 | `test/invariants` |
+| `docs/` | ドキュメントだけの変更 | `docs/update-claude-md` |
+| `chore/` | 環境・設定・依存・CI などの整備 | `chore/test-setup` |
 
 ## 開発ルール（フック）
 

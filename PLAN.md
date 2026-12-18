@@ -21,10 +21,10 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 
 ## 進め方（PR 8本。各 PR：作業ブランチ → TDD → CI 緑 → マージ → `/changelog`）
 
-`main` ではフックで編集が止まるので、各 PR の最初に `git switch -c <branch>`。
+`main` ではフックで編集が止まるので、各 PR の最初に `git switch -c <branch>`。ブランチ名は CLAUDE.md「開発ルール（ブランチ名）」に従う（機能追加だけ `feature/`、環境整備は `chore/`、テストだけは `test/`）。
 
 ### PR-1 テスト基盤（`chore/test-setup`）
-- devDeps：`vitest`、`vite-tsconfig-paths`、`@types/node@24`、`pg`（DB 作成と TRUNCATE 用に明示）。`engines.node: ">=24.15"`、README・CLAUDE.md・HANDOVER の Node 要件を更新
+- devDeps：`vitest`、`@vitest/coverage-v8`、`@types/node@24`、`pg`（DB 作成と TRUNCATE 用に明示）。tsconfig の paths は Vite 標準の `resolve.tsconfigPaths: true` で解決する（`vite-tsconfig-paths` は不要）。`engines.node: ">=24.15"`、README・CLAUDE.md・HANDOVER の Node 要件を更新
 - `vitest.config.mts`：`environment: "node"`、`fileParallelism: false`、`server-only` → `path.resolve("node_modules/server-only/empty.js")` に alias、`globals` は使わない
 - テスト DB：**専用の変数 `TEST_DATABASE_URL`**（`.env.test`、開発用の既知の値のみでコミット可）を読み、`test.env.DATABASE_URL` としてワーカーに明示的に渡す
   - globalSetup：`new URL(url).pathname` が `_test` で終わらなければ中断 → DB が無ければ作成 → `prisma migrate deploy` を `env: { ...process.env, DATABASE_URL: testUrl }` で実行（`prisma.config.ts` が `.env.local` を読んでも開発 DB に向かないように）

@@ -22,7 +22,7 @@ Next.js 16（App Router）/ TypeScript / Tailwind CSS v4 / shadcn/ui / Prisma 7 
 
 ## セットアップ
 
-必要なもの: Node.js 20.19 以上、Docker
+必要なもの: Node.js 24.15 以上、Docker
 
 ```bash
 npm install
@@ -50,6 +50,9 @@ npm run dev                    # http://localhost:3000
 | `npm run dev` | 開発サーバー |
 | `npm run build` / `npm start` | 本番ビルド / 起動 |
 | `npm run lint` | ESLint |
+| `npm test` | テスト（Vitest）。テスト用 DB `helpdesk_test` を自動で作って実行する。`npm run db:up` で DB を起動しておく |
+| `npm run test:watch` | テストを監視しながら実行 |
+| `npm run test:coverage` | カバレッジ付きで実行。`coverage/index.html` をブラウザで開いて確認する |
 | `npx tsc --noEmit` | 型チェック（初回は `npx next typegen` が必要） |
 | `npm run db:up` / `db:down` | DB の起動 / 停止 |
 | `npm run db:migrate` | マイグレーションの作成と適用 |
