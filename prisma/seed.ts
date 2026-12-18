@@ -1,8 +1,12 @@
 import { config } from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { assertSeedAllowed } from "./seed-guard";
 
 config({ path: ".env.local" });
+
+// 全データを消す前に、接続先と環境を確かめる（本番・手元以外のサーバーでは中止）
+assertSeedAllowed(process.env.DATABASE_URL, process.env.NODE_ENV);
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
