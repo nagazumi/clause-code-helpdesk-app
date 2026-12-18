@@ -88,7 +88,7 @@ HANDOVER.md の通り、PoC は動くが「パスワードなしの簡易ログ�
 - `npm run admin:create -- --email ... --name ...`：最初の管理者を作り、招待リンクを表示
 - ログイン画面に「パスワードを忘れた場合は管理者へ」の案内
 
-### PR-6 利用者の自己登録 `/signup`（`feature/signup`）
+### PR-6 利用者の自己登録 `/signup`（`feature/signup`）✔ ADR-0009
 - 名前・メール・パスワード → REQUESTER を作成してログイン
 - `ALLOW_SIGNUP`（既定 off）。Cache Components で静的描画されビルド時の値に固定されないよう、画面は Suspense 内で `await connection()` してから読み、Server Action でも再確認。ログイン画面の「新規登録」リンクも同じ扱い
 - 登録と起票に IP ごとの上限（`LoginThrottle` と同じ仕組み。起票はスタッフ全員に通知が飛ぶため）

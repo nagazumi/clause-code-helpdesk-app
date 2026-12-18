@@ -51,3 +51,4 @@
 | [0006](0006-password-auth-db-session.md) | 認証は自前のパスワード認証＋DB セッションにする | 承認済み |
 | [0007](0007-invite-reset-links.md) | パスワードの設定は、管理者が発行する1回限りのリンク（`?token=`）で行う | 承認済み |
 | [0008](0008-throttle-key-optional-pepper.md) | 制限キーの秘密は任意の `LOGIN_THROTTLE_PEPPER` にし、`SESSION_SECRET` を削除する | 承認済み |
+| [0009](0009-self-signup-limits.md) | 自己登録は `ALLOW_SIGNUP` で開け、登録と起票を窓つきカウンタで制限する | 承認済み |
