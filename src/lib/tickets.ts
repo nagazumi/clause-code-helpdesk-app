@@ -79,7 +79,7 @@ export const getTicketDetail = cache(async (id: number) => {
       assignee: { select: { id: true, name: true } },
       events: {
         orderBy: { createdAt: "asc" },
-        include: { author: { select: { id: true, name: true, role: true } } },
+        include: { author: { select: { id: true, name: true } } },
       },
     },
   });

@@ -64,7 +64,7 @@ describe("getMyTicket（利用者に返す内容）", () => {
     const result = await getMyTicket(ticket.id);
 
     expect(Object.keys(result!).sort()).toEqual(
-      ["assignee", "createdAt", "description", "events", "id", "requester", "requesterId", "status", "subject", "updatedAt"].sort(),
+      ["assignee", "createdAt", "description", "events", "id", "requester", "status", "subject", "updatedAt"].sort(),
     );
   });
 

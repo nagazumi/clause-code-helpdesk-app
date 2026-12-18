@@ -9,3 +9,13 @@ export const ACTIVE_STAFF_WHERE = {
   role: { in: ["ADMIN", "AGENT"] },
   disabledAt: null,
 } satisfies Prisma.UserWhereInput;
+
+/** 渡された id が「有効なスタッフ」ならその id、停止・降格・不在なら null。tx でも prisma でも渡せる */
+export async function activeStaffId(
+  client: { user: Pick<Prisma.TransactionClient["user"], "findFirst"> },
+  id: number | null,
+): Promise<number | null> {
+  if (id === null) return null;
+  const staff = await client.user.findFirst({ where: { id, ...ACTIVE_STAFF_WHERE }, select: { id: true } });
+  return staff?.id ?? null;
+}

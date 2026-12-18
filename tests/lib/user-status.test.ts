@@ -30,6 +30,18 @@ describe("停止したユーザーの締め出し", () => {
   });
 });
 
+describe("再開", () => {
+  it("disabledAt を null に戻すと、役割はそのままで復帰する", async () => {
+    const user = await createUser({ role: "AGENT", disabled: true });
+    await loginAs(user);
+    expect(await getCurrentUser()).toBeNull();
+
+    await prisma.user.update({ where: { id: user.id }, data: { disabledAt: null } });
+
+    expect(await getCurrentUser()).toMatchObject({ id: user.id, role: "AGENT" });
+  });
+});
+
 describe("requireAdmin", () => {
   it("ADMIN は通る", async () => {
     const admin = await createUser({ role: "ADMIN" });
@@ -166,16 +178,20 @@ describe("通知の宛先", () => {
 });
 
 describe("発言者のラベル（依頼者かどうか）", () => {
-  it("ポータルの会話は、発言者の id と依頼者の id を返す（役割が変わっても、ラベルが変わらないように）", async () => {
+  it("ポータルの会話は、依頼者本人の発言かだけを返し、内部のユーザー ID は返さない", async () => {
     const requester = await createUser({ role: "REQUESTER" });
+    const agent = await createUser({ role: "AGENT" });
     const ticket = await createTicket(requester.id);
+    await loginAs(agent);
+    await addMessage(ticket.id, "REPLY", "担当者の返信");
     await loginAs(requester);
-    await addCustomerReply(ticket.id, "返信です");
+    await addCustomerReply(ticket.id, "依頼者の返信");
 
     const detail = await getMyTicket(ticket.id);
 
-    expect(detail?.requesterId).toBe(requester.id);
-    expect(detail?.events[0].author?.id).toBe(requester.id);
+    expect(detail?.events.map((e) => e.fromRequester)).toEqual([false, true]);
+    expect(detail).not.toHaveProperty("requesterId");
+    expect(detail!.events.map((e) => Object.keys(e.author!))).toEqual([["name"], ["name"]]);
   });
 });
 

@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_STAFF_WHERE } from "@/lib/staff";
+import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { CATEGORIES } from "@/lib/ticket-labels";
 
 // 利用者（ポータル）向けのチケット操作。
@@ -30,7 +30,7 @@ export async function listMyTickets() {
 
 export const getMyTicket = cache(async (id: number) => {
   const user = await requireUser();
-  return prisma.ticket.findFirst({
+  const ticket = await prisma.ticket.findFirst({
     where: { id, requesterId: user.id },
     select: {
       id: true,
@@ -39,7 +39,6 @@ export const getMyTicket = cache(async (id: number) => {
       status: true,
       createdAt: true,
       updatedAt: true,
-      requesterId: true,
       requester: { select: { name: true } },
       assignee: { select: { name: true } },
       events: {
@@ -51,11 +50,22 @@ export const getMyTicket = cache(async (id: number) => {
           body: true,
           meta: true,
           createdAt: true,
-          author: { select: { id: true, name: true } },
+          author: { select: { id: true, name: true } }, // id は発言者の判定にだけ使い、戻り値には含めない
         },
       },
     },
   });
+  if (!ticket) return null;
+  // 発言者の id（内部のユーザー ID）は利用者に返さず、「依頼者本人の発言か」だけを返す
+  // 依頼者の判定は、役割ではなく id の比較（役割が変わっても、過去の発言のラベルが変わらない）
+  return {
+    ...ticket,
+    events: ticket.events.map(({ author, ...event }) => ({
+      ...event,
+      author: author ? { name: author.name } : null,
+      fromRequester: author?.id === user.id,
+    })),
+  };
 });
 
 export async function createTicket(input: {
@@ -119,10 +129,8 @@ export async function addCustomerReply(ticketId: number, rawBody: string): Promi
     if (!ticket) return fail("チケットが見つかりません。");
 
     // 担当者が停止・降格していたら、いないものとして扱う（その人に通知しても誰も見ない）
-    const assigneeId =
-      ticket.assigneeId === null
-        ? null
-        : (await tx.user.findFirst({ where: { id: ticket.assigneeId, ...ACTIVE_STAFF_WHERE }, select: { id: true } }))?.id ?? null;
+    // （停止・降格の際に担当を付け替える PR-4 の後は、この判定は不要になる）
+    const assigneeId = await activeStaffId(tx, ticket.assigneeId);
 
     await tx.ticketEvent.create({ data: { ticketId, type: "REPLY", body, authorId: user.id } });
 

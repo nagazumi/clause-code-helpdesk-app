@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_STAFF_WHERE } from "@/lib/staff";
+import { ACTIVE_STAFF_WHERE, activeStaffId } from "@/lib/staff";
 import { PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/ticket-labels";
 
 // スタッフ画面からのチケット更新。どの関数も先頭で requireStaff() を呼ぶ
@@ -36,7 +36,7 @@ export async function addMessage(
   // 担当者が停止・降格していたら、内部メモを知らせない（その人は見られない）
   const notifyAssigneeId =
     kind === "NOTE" && ticket.assigneeId !== null && ticket.assigneeId !== user.id
-      ? ((await prisma.user.findFirst({ where: { id: ticket.assigneeId, ...ACTIVE_STAFF_WHERE }, select: { id: true } }))?.id ?? null)
+      ? await activeStaffId(prisma, ticket.assigneeId)
       : null;
 
   const operations: Prisma.PrismaPromise<unknown>[] = [
