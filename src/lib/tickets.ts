@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { escapeLike } from "@/lib/search";
 import type { TicketFilter } from "@/lib/ticket-filter";
 
 // スタッフ画面向けのチケット取得。どの関数も先頭で requireStaff() を呼び、
@@ -22,9 +23,10 @@ function buildWhere(filter: TicketFilter, userId: number): Prisma.TicketWhereInp
 
   if (filter.q) {
     const id = /^#?\d+$/.test(filter.q) ? Number(filter.q.replace("#", "")) : null;
+    const like = escapeLike(filter.q);
     where.OR = [
-      { subject: { contains: filter.q, mode: "insensitive" } },
-      { requester: { name: { contains: filter.q, mode: "insensitive" } } },
+      { subject: { contains: like, mode: "insensitive" } },
+      { requester: { name: { contains: like, mode: "insensitive" } } },
       ...(id !== null ? [{ id }] : []),
     ];
   }
