@@ -37,7 +37,9 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | `prisma/` | スキーマ・マイグレーション・seed |
 | `mocks/` | 最初に作った画面モック3案（採用は案A） |
 
-`src/lib/` の分担：`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`、`ticket-filter.ts`（URL の絞り込みを検証）、`ticket-id.ts`（URL の id を検証し、不正なら 404）。
+`src/lib/` の分担：`users.ts`（ユーザー管理。管理者のみ）、`tickets.ts`（スタッフ向けの取得）、`ticket-mutations.ts`（スタッフ向けの更新）、`portal.ts`（利用者向け）、`faqs.ts`、`notifications.ts`、`ticket-filter.ts`（URL の絞り込みを検証）、`ticket-id.ts`（URL の id を検証し、不正なら 404）。
+
+**同時操作の残余リスク（ADR-0005）：** ユーザー管理は advisory lock で直列化し、`changeTicket` の担当変更は共有ロックを取る。ポータルの起票・返信と `addMessage` の通知の宛先取得はロックの外で、停止の直後に通知が1件出る窓が残る（担当の割り当てには影響しない）。
 
 **DB は5テーブル：** `users`、`tickets`、`ticket_events`、`faqs`、`notifications`。会話・内部メモ・変更履歴は `ticket_events` の1テーブルに入れ、`type`（`CREATED` / `REPLY` / `NOTE` / `STATUS_CHANGE` / `PRIORITY_CHANGE` / `ASSIGNEE_CHANGE`）で見せ方を振り分ける。変更履歴の `meta` は `{ from, to }`（担当者の変更だけ名前）。列挙値は `Role`（ADMIN / AGENT / REQUESTER）、`TicketStatus`（NEW / IN_PROGRESS / ON_HOLD / RESOLVED）、`Priority`（URGENT / HIGH / NORMAL / LOW）、`Category`（ACCOUNT / BILLING / BUG / OTHER）。
 
@@ -63,7 +65,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | --- | --- | --- |
 | 認証 | `loginAction`（`src/app/actions/auth.ts`）は userId を受け取り、存在すればログインさせる。パスワードなし。`/login` は全ユーザーの名前を一覧表示する | 本物の認証（パスワード、または SSO / OIDC）に置き換え、ユーザー一覧の表示をやめる。置き換えるのは `auth.ts`（ログイン）と `session.ts` の内部で、`requireUser()` / `requireStaff()` のインターフェースを保てば `lib/` と画面は変えないで済む |
 | セッション | cookie `helpdesk_session` に `"<userId>.<HMAC 署名>"`。`httpOnly`、`sameSite: lax`、本番では `secure`、有効期限 7 日。サーバー側にセッションの記録が無いため、個別に失効できない | ログアウトや退職時に即座に無効化できる仕組み（サーバー側セッション、または認証基盤のトークン）。有効期限を要件に合わせる |
-| ユーザー登録 | `users` を作る経路が seed 以外に無い（登録画面も管理画面も無い） | 利用者の登録方法（自己登録 / 招待 / 既存のアカウント基盤と連携）と、スタッフの発行・停止の手順 |
+| ユーザー登録 | 管理者が `/admin/users` で追加できる。利用者の自己登録は無い | 利用者の登録方法（自己登録 / 招待 / 既存のアカウント基盤と連携）と、スタッフの発行・停止の手順 |
 | 署名鍵 | `SESSION_SECRET`（32 文字以上必須）を `.env.local` から読む | 本番のシークレット管理（環境変数・シークレットマネージャ）と、ローテーション手順。鍵を変えると全セッションが無効になる |
 | DB 接続情報 | `docker-compose.yml` に `helpdesk` / `helpdesk` が直書き。開発用 | 本番はマネージドの PostgreSQL 等にし、強いパスワード、TLS、アクセス元制限、自動バックアップと復元手順の確認 |
 | seed | `npm run db:seed` は全テーブルを削除してから作る。`NODE_ENV=production` と、手元（localhost / 127.0.0.1 / ::1）以外の接続先は `prisma/seed-guard.ts` が拒否する | 本番の初期データ（管理者・FAQ）を入れる別手順（seed は使わない） |
@@ -78,7 +80,7 @@ Next.js 16（App Router）/ React 19 / TypeScript / Tailwind v4 / shadcn/ui / Pr
 | 項目 | 現状 | 改善案 |
 | --- | --- | --- |
 | 外部通知 | 通知はアプリ内のベルだけ。メール送信のライブラリもコードも無い | 利用者への返信通知や、担当者への割り当て通知をメール等でも送る。利用者がアプリを開かなくても返信に気づける |
-| ユーザー管理 | ユーザーの追加・役割変更・停止の画面が無い（停止の土台 `users.disabled_at` と `requireAdmin()` は実装済み。ADR-0004） | 管理者向けのユーザー管理画面。`Ticket.requester` が必須の参照なので、単純な削除はできない。退職時の担当者の付け替えも作る |
+| ユーザー管理 | `/admin/users`（管理者のみ）で追加・編集・役割変更・停止・再開ができる（ADR-0004、ADR-0005）。ユーザーの削除は無い（`Ticket.requester` が必須の参照のため停止で代える） | 利用者→スタッフの昇格は、パスワード認証（PLAN.md PR-5a）まで拒否している。解禁するときは、パスワード無効化・全セッション削除・招待リンクを必須にする |
 | 監視・ログ | アプリ側にログ出力やエラー追跡のコードは無い（`console` の呼び出しは seed の1か所だけ） | エラー・遅いクエリの監視とアラート。個人情報をログに出さない |
 | 変更履歴 | ステータス・優先度・担当者の変更は `ticket_events` に残る。「誰がいつチケットを開いたか」の記録は無い | 個人情報の扱いによっては、閲覧ログも残す。データの保存期間の方針を決める |
 | 依存バージョン | `prisma` 7.10.1、`next` 16.5.1、`react` 19.3.1 を完全に固定している | Prisma 8 が安定版になったときの移行計画。上げるときは3パッケージを同時に上げる |
